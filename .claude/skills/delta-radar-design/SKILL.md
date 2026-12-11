@@ -28,6 +28,7 @@ Loading/fetching (with what's happening and rate-limit waits), empty, partial (p
 
 ## Copy rules
 - Say what happens and what is sent: "Sends technique names and paper text to Anthropic. Never your code."
+- Every view's header says how the picks were ranked, with the exact strings in `docs/DESIGN.md` ("Run mode in every view"). In agent mode say plainly what the AI app sees: "Your AI app reads paper text and technique names through delta-radar's tools. delta-radar returns no file contents or paths."
 - Errors: cause + next step. "arXiv is busy (HTTP 503). Retrying in 30 s. Run with --offline to use the cache."
 - Dates as "8 Dec 2026"; counts as "3 of 412 new papers".
 

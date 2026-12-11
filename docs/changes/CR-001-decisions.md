@@ -1,4 +1,4 @@
-# CR-001 — Shrey's decisions (11 Dec 2026)
+# CR-001 — Shrey's decisions
 
 Answers to the questions raised when CR-001 was reviewed in the first session. **Apply these together with `CR-001-run-modes.md`.** Where a decision here differs from the CR text, this file wins.
 
@@ -10,12 +10,12 @@ Answers to the questions raised when CR-001 was reviewed in the first session. *
 ## Decisions
 | # | Topic | Decision |
 |---|---|---|
-| Q2 | Gate A and agent mode | **Split.** Gate A = key mode, on the current dates (24–27 Dec). **Gate A2 = agent mode**, before the beta. Update EVAL, BUILD_PLAN, PRD §8, `eval-gate` accordingly. |
+| Q2 | Gate A and agent mode | **Split.** Gate A = key mode, in its planned slot. **Gate A2 = agent mode**, before the beta. Update EVAL, BUILD_PLAN, PRD §8, `eval-gate` accordingly. |
 | Q3 | Host apps in v1 | **Claude Code and Codex.** Gemini via Antigravity CLI only after it is tested (see fact check below); the README must not promise Gemini agent mode until then. Gemini users get **key mode with a free Gemini API key**. Skill trigger tests (BUILD_PLAN 6.2) run in Claude Code and Codex. |
 | Q4 | Agent-mode claims | dradar always runs the quote match locally (the hard check). The host must return a verdict for **every** claim; any claim without `supports` is dropped. These claims are labelled **"support checked by your AI app"**. No local entailment model in v1. |
 | Q5 | Schedules, GitHub Action, email | **Key and basic modes only.** The Action template must never use `CLAUDE_CODE_OAUTH_TOKEN` (or any AI-app login). No `dradar send` command in v1. Fix the CR's "email: all modes". |
 | Q6 | gitleaks | Done (above). |
-| Q7 | Calendar | Beta moves back **one week** (8 Jan → 15 Jan); Gate B shifts with it. Gate A dates unchanged. Gate A2 goes before the beta. |
+| Q7 | Calendar | Beta moves back **one week**; Gate B shifts with it. Gate A is unchanged. Gate A2 goes between Phase 6 and the release, before the beta. (The calendar dates live only in `SCHEDULE.local.md`; this repo is public.) |
 
 ## Other review points, accepted
 - **MCP tool count:** 7 key-mode tools is correct. Fix BUILD_PLAN 6.1 ("6 tools") and state the total including CR-001's 9 agent-mode tools.
@@ -31,7 +31,7 @@ Answers to the questions raised when CR-001 was reviewed in the first session. *
 - **#23 prompts:** prompt specs live in **`src/delta_radar/prompts/`** as the single source of truth, used by `llm.py` and by the skill build, with a test that the skill's prompt sections match. PROMPTS.md describes and points to them. The architect confirms this in the plan (it changes ARCHITECTURE §1).
 - **#24 validation:** briefing check is best-effort and enforceable parts only: no arXiv IDs outside the picks, no URLs, length caps. Strip HTML **and** markdown links/images and control characters from every submission.
 
-## Fact check (11 Dec 2026, official pages)
+## Fact check (official pages, checked before Phase 0)
 - Claude plans: API is billed separately; Max, Ultra and Team include monthly API credits (support.claude.com/en/articles/9876003); those credits can't be used in Claude Code (…/11145838).
 - Claude Code does not document MCP sampling (code.claude.com/docs/en/mcp); it does document elicitation.
 - Codex docs moved to learn.chatgpt.com. Codex CLI, IDE extension and the ChatGPT desktop app share one MCP config with stdio support; skills load from `.agents/skills` (repo) and `~/.agents/skills` (user).
