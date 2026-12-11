@@ -23,7 +23,8 @@
   If the marketplace isn't found: `/plugin marketplace add anthropics/claude-plugins-official`, then retry.
 
 ## 3. Keys and guards
-- Copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY` (or a Groq/OpenAI-compatible key). Never paste keys in chat.
+- Copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY` (or a Groq or OpenAI-compatible key, or a free Gemini key: `GEMINI_API_KEY`). Never paste keys in chat.
+- For Gate A2 (agent mode) start Claude Code without `ANTHROPIC_API_KEY` exported: Claude Code bills an exported key instead of your subscription. Check `/status`.
 - Set a monthly spend limit in the Anthropic Console (e.g. $30 to start).
 - The repo's `.claude/settings.json` turns on Claude Code's **sandbox** (shell commands can't read `.env` or write `eval/labels/`, and only reach package hosts without asking), blocks reading `.env`, asks before commit/push/PR/publish, and runs three hooks (format on edit, lint + fast tests before Claude says "done", and a guard for human-only files). If the sandbox blocks something legitimate, Claude will tell you; you decide whether to allow it.
 - Tests that call real APIs are skipped unless you set `DELTA_LIVE_TESTS=1` yourself.
@@ -38,7 +39,7 @@ Run `/doctor` and `/doctor prompt-audit`, then paste the prompt in `FIRST_PROMPT
 /build-task 0.1    → review the evidence, say "commit", then "PR"; merge on GitHub when CI is green
 /build-task 0.2    → …
 ```
-Gate A: `/eval-gate all`. You label papers yourself in your own terminal: `uv run dradar eval label`.
+Gate A: `/eval-gate all`. You label papers yourself in your own terminal: `uv run dradar eval label`. Gate A2 (agent mode, after Phase 6): `/eval-gate a2`; you label again, blind.
 
 ## 5. Session habits
 - Explore → plan → code → commit. Give the file, the symptom and what "done" looks like.
@@ -49,9 +50,9 @@ Gate A: `/eval-gate all`. You label papers yourself in your own terminal: `uv ru
 - `/context` when things feel slow; turn off MCP servers you don't use. Personal notes go in `CLAUDE.local.md` (git-ignored).
 
 ## 6. Early testers
-Invite the people who replied to your posts by DM or email (keep their names out of the repo; credit someone in `docs/COMMUNITY.md` only if they say yes). Ask each for a test profile for the Gate A eval (repo, notes or seed papers) and two weeks of use in January. Keep your own list of who you contacted in `CLAUDE.local.md` or outside the repo.
+Invite the people who replied to your posts by DM or email (keep their names out of the repo; credit someone in `docs/COMMUNITY.md` only if they say yes). Ask each for a test profile for the Gate A eval (repo, notes or seed papers) and two weeks of use during the beta. Keep your own list of who you contacted in `CLAUDE.local.md` or outside the repo.
 
-## 7. Before the first release (Phase 6)
+## 7. Before the first release (after Gate A2)
 1. **PyPI:** create an account with 2FA. Under *Your projects → Publishing*, add a **pending publisher**: project `delta-radar`, owner `shreychechani`, repo `Delta-Radar` (exact GitHub name, capitalised), workflow `release.yml`, environment `release`.
 2. **GitHub:** Settings → Environments → create `release` with yourself as required reviewer.
 3. Then run `/release 0.1.0`. Releases go through a PR and your approval in the `release` environment; no PyPI token is ever stored.
