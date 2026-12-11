@@ -1,0 +1,14 @@
+name: Idea or workflow
+description: How do you find papers today, and what would you add to your workflow?
+labels: ["idea"]
+body:
+  - type: textarea
+    id: today
+    attributes:
+      label: How you find papers today
+  - type: textarea
+    id: wish
+    attributes:
+      label: The one thing you'd add
+    validations:
+      required: true

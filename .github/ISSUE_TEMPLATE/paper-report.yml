@@ -1,0 +1,30 @@
+name: Paper report
+description: Tell us about a paper delta-radar found that helped you — or one it should have found.
+labels: ["paper-report"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What happened?
+      options:
+        - It found a paper I would have missed, and I used it
+        - It missed a paper it should have shown
+        - It showed a paper that wasn't relevant
+        - A claim looked wrong or unsupported
+    validations:
+      required: true
+  - type: input
+    id: paper
+    attributes:
+      label: Paper (arXiv ID or link)
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Your profile, in a sentence (no private code please)
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: What did you do with it, or what was wrong? For a wrong claim, paste the claim and its source sentence.

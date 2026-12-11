@@ -1,0 +1,6 @@
+# Gate A search ideas. Shrey writes these. See docs/EVAL.md.
+ideas:
+  - id: i01
+    idea: ""             # 1-2 sentences
+    window_years: 2
+    must_have: []        # 3-5 arXiv IDs that a good reading set must include

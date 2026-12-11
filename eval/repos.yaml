@@ -1,0 +1,8 @@
+# Gate A radar profiles. Shrey picks these (not Claude). See docs/EVAL.md.
+# Profiles 1-5 are for tuning; 6-10 are held out.
+profiles:
+  - id: p01
+    url: ""          # public GitHub repo
+    commit: ""       # pin a commit
+    description: "" # 2 lines, written by Shrey
+    seeds: []        # optional arXiv IDs

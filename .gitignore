@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.hypothesis/
+
+# Secrets and local state
+.env
+.env.*
+!.env.example
+.delta/
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/claude-security-guidance.local.md
+.claude/worktrees/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# Personal reference material (not part of the repo)
+/Delta Radar overview.pdf
