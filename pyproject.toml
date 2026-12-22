@@ -49,6 +49,8 @@ typeCheckingMode = "standard"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Import from src even when the editable .pth is skipped (macOS "hidden" flag on .venv).
+pythonpath = ["src"]
 addopts = "--strict-markers"
 markers = [
     "network: real network; skipped unless DELTA_LIVE_TESTS=1",

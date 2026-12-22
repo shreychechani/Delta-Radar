@@ -188,7 +188,7 @@ class Store:                                 # context manager
 
 MIGRATIONS: tuple[tuple[str, ...], ...]      # index 0 = version 1; one SQL statement per string
 ```
-Connection: `isolation_level=None`, `timeout=5`, `PRAGMA foreign_keys=ON`, `PRAGMA journal_mode=WAL`. Migration runner: `BEGIN IMMEDIATE`, read `PRAGMA user_version`, run the pending statements, set `user_version`, `COMMIT`; any error → `ROLLBACK` and `StoreError`. A database newer than the code → `StoreError("This database was made by a newer delta-radar. Update delta-radar.")`. Times are UTC ISO 8601 text; lists are JSON text.
+The database file is set to 0600 before SQLite opens it, so it stays private inside an existing folder with wider permissions. Connection: `isolation_level=None`, `timeout=5`, `PRAGMA foreign_keys=ON`, `PRAGMA journal_mode=WAL`. Migration runner: `BEGIN IMMEDIATE`, read `PRAGMA user_version`, run the pending statements, set `user_version`, `COMMIT`; any error → `ROLLBACK` and `StoreError`. A database newer than the code → `StoreError("This database was made by a newer delta-radar. Update delta-radar.")`. Times are UTC ISO 8601 text; lists are JSON text.
 
 Schema version 1:
 ```sql
