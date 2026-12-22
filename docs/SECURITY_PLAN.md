@@ -39,3 +39,10 @@ AI writes most of this code, and it will run on other people's machines with the
 - Hooks: format on edit; Stop hook runs lint + fast tests (blocks "done" when red); PreToolUse blocks edits to `eval/labels/`, `.env*`, `.claude/settings.json` and `.claude/hooks/`, and fails closed if it can't read its input.
 - Live API tests run only with `DELTA_LIVE_TESTS=1`, set by Shrey.
 - Optional plugin: `security-guidance@claude-plugins-official` with `.claude/claude-security-guidance.md`.
+
+## Accepted advisories
+Each entry is one `--ignore-vuln` in `security.yml`; the local `/security-gate` run of `pip-audit` takes the same flag. Remove both when a fixed release exists.
+
+| Advisory | Package | Why it is accepted |
+|---|---|---|
+| GHSA-rr9w-vmjp-9cg9 | pillow (comes with `fastembed`), all releases up to 13.0.0; no fix yet | Crash only, in `ImageMath` divide/modulo on crafted images. delta-radar passes only text to the embedding model and never gives pillow data. Approved by Shrey. |

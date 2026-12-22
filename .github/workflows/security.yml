@@ -67,7 +67,10 @@ jobs:
           version: "0.14.0"
           python-version: "3.13"
       - run: uv sync --locked
-      - run: uv run --no-sync pip-audit
+      # GHSA-rr9w-vmjp-9cg9 (pillow, all releases up to 13.0.0): a crash in ImageMath divide/modulo.
+      # pillow comes with fastembed; delta-radar passes it no images. Remove when a fixed release exists
+      # (docs/SECURITY_PLAN.md, "Accepted advisories").
+      - run: uv run --no-sync pip-audit --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   workflows:
     runs-on: ubuntu-latest

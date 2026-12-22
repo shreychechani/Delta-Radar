@@ -7,6 +7,10 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5
+    ignore:
+      # 1.29 turns telemetry on by default; see pyproject.toml.
+      - dependency-name: "onnxruntime"
+        versions: [">=1.29"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
