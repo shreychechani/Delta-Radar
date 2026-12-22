@@ -17,7 +17,7 @@ delta-radar/
 │   ├─ llm.py             the ONLY model client (key mode): providers (anthropic, openai_compatible, groq, ollama, gemini via its OpenAI-compatible endpoint), per-task models, retries, JSON mode, usage log; also the local Ollama probe
 │   ├─ prompts/           one text file per task (card, verify, rerank, expand, themes, briefing, ask): single source for llm.py and skill/SKILL.md; spec in PROMPTS.md until each file exists
 │   ├─ agent/             agent mode: modes.py (mode detection, PATH-only), apps.py (AI-app names and printed setup lines; constants only, no I/O), session.py (run state: run_id, shortlist, 2 h expiry), validate.py (validation of every host submission)
-│   ├─ embed.py           fastembed bge-small-en-v1.5 (384-d), CPU, cached by content hash
+│   ├─ embed.py           fastembed bge-small-en-v1.5 (384-d), CPU; pinned model files, size and SHA-256 checked at download; library telemetry off
 │   ├─ taxonomy/          techniques.yaml, loader, IDF
 │   ├─ profile/           repo_scan.py (deps/imports/configs/README; skips AI-app folders such as .claude, .codex, .gemini, .agents, .cursor), notes.py, seeds.py (arXiv IDs, BibTeX), build.py
 │   ├─ sources/           base.py (plugin protocol §8, code-link detection), limiter.py (one request at a time, across processes), arxiv.py (metadata, search, full_text: HTML→PDF fallback), hf_daily.py (votes and code links, a signal not a source), semantic_scholar.py (search + eval baseline)
@@ -109,7 +109,7 @@ The exact JSON for each submit tool is in PROMPTS.md. Rules for every agent-mode
 - Every call answers in < 45 s (Codex's default tool timeout is 60 s). `tests/test_no_leak.py` records every tool result.
 
 ## 7. Dependencies (approved list; anything else → ask Shrey)
-Runtime: `typer`, `rich`, `pydantic`, `pydantic-settings`, `httpx2`, `feedparser`, `fastembed`, `numpy`, `rapidfuzz`, `pysbd`, `pymupdf`, `selectolax` (HTML parsing), `jinja2` (HTML/email templates, autoescape on), `rank-bm25` (baseline), `bibtexparser`, `keyring`, `mcp` (official SDK), `anthropic`, `openai` (for OpenAI-compatible providers incl. Groq/Ollama), `tenacity`.
+Runtime: `typer`, `rich`, `pydantic`, `pydantic-settings`, `httpx2`, `feedparser`, `fastembed`, `numpy`, `onnxruntime` (comes with `fastembed`; named to keep it below 1.29, which sends usage events by default), `rapidfuzz`, `pysbd`, `pymupdf`, `selectolax` (HTML parsing), `jinja2` (HTML/email templates, autoescape on), `rank-bm25` (baseline), `bibtexparser`, `keyring`, `mcp` (official SDK), `anthropic`, `openai` (for OpenAI-compatible providers incl. Groq/Ollama), `tenacity`.
 Dev: `pytest`, `pytest-cov`, `hypothesis`, `ruff`, `pyright`, `pre-commit`, `pip-audit`, `playwright` (HTML screenshot checks only).
 HTTP is `httpx2`, the library both model SDKs run on; tests mock it with `httpx2.MockTransport` (`respx` only patches `httpx`, so SDK traffic would slip past it). Check each one's licence, maintenance and current version with `supply-chain-risk-auditor` before adding. No new dependency for the run modes: Gemini uses the existing `openai` SDK through its OpenAI-compatible endpoint.
 
