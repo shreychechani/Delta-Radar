@@ -88,7 +88,7 @@ class Paper(BaseModel):
     model_config = _MODEL
 
     id: PaperId  # base ID, no version
-    version: int = Field(default=1, ge=1)
+    version: int = Field(default=1, ge=1, le=2**31)
     source: _CleanStr
     title: _CleanStr = Field(min_length=1, max_length=1_000)
     abstract: _CleanStr = Field(min_length=1, max_length=20_000)
@@ -103,7 +103,7 @@ class PaperSignal(BaseModel):
     model_config = _MODEL
 
     paper_id: PaperId
-    upvotes: int = Field(ge=0)
+    upvotes: int = Field(ge=0, le=2**31)
     code_url: CodeUrl | None = None
 
 

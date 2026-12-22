@@ -19,7 +19,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] Record the test fixtures (6 real requests, no key) — recorded; committed with 1.2b. `error.xml` came back as HTTP 400.
 - [x] 1.2b `sources/arxiv.py`: `fetch_new`, `search`, parsing, retries — done (reviewer APPROVE; security gate green; feedparser 6.0.14 with feedparser-sgmllib held at 2.1.0). Open for the architect: no response size cap; the last 429's `Retry-After` is dropped.
 - [x] 1.3 `sources/hf_daily.py` and code-link detection — done (reviewer APPROVE; security gate green)
-- [ ] 1.4a `store.py`: migration 2, saving papers, fetched days, vectors — planned
+- [x] 1.4a `store.py`: migration 2, saving papers, fetched days, vectors — done (reviewer finding fixed; security gate green)
 - [ ] 1.4b `embed.py`: pinned model, checked download, no telemetry — planned
 - [ ] 1.4c `ingest.py`, `dradar fetch`, first part of `tests/test_no_leak.py` — planned
 
