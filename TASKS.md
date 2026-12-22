@@ -15,8 +15,8 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 ## Phase 1 — Papers in
 - [x] Plan `docs/plans/phase-1.md` — approved (with D1 to D5 as recommended)
 - [x] 1.1 `sources/base.py`: paper model, plugin protocol, registry; `categories`, `sources`, `hf_daily` in config — done (reviewer APPROVE; security gate green)
-- [ ] 1.2a `sources/limiter.py`: one arXiv request at a time, 3 s apart, on the whole machine — planned
-- [ ] Record the test fixtures (6 real requests, no key; needs Shrey's OK) — planned
+- [x] 1.2a `sources/limiter.py`: one arXiv request at a time, 3 s apart, on the whole machine — done (reviewer APPROVE; security gate green). Known limit: a process killed mid-request leaves no pause.
+- [x] Record the test fixtures (6 real requests, no key) — recorded; committed with 1.2b. `error.xml` came back as HTTP 400.
 - [ ] 1.2b `sources/arxiv.py`: `fetch_new`, `search`, parsing, retries — planned
 - [ ] 1.3 `sources/hf_daily.py` and code-link detection — planned
 - [ ] 1.4a `store.py`: migration 2, saving papers, fetched days, vectors — planned
