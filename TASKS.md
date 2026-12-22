@@ -6,7 +6,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] Plan `docs/plans/phase-0.md` — approved
 - [x] 0.1 Names and housekeeping — done. PyPI: `delta-radar`, `deltaradar`, `dradar` free. Homebrew, Debian: no `dradar`. npm `dradar` installs `radar`, no clash. `delta-radar` not checked on Homebrew, Debian, npm.
 - [x] 0.2 pyproject, tooling, pre-commit — done (reviewer APPROVE; security gate green; github-actions Dependabot cooldown pulled forward from 0.3)
-- [ ] 0.3 CI + security workflows (SHA-pinned) — in progress: `ci.yml`, `security.yml` written, pins re-checked, zizmor and gitleaks clean locally; needs a first run on GitHub (paste URLs), then Shrey requires `ci-ok`, `security-ok` and CodeQL code scanning results on `main`
+- [x] 0.3 CI + security workflows (SHA-pinned) — done (PR #3 green: https://github.com/shreychechani/Delta-Radar/actions/runs/50992217182, https://github.com/shreychechani/Delta-Radar/actions/runs/50992217210). After merge Shrey requires `ci-ok`, `security-ok` and CodeQL code scanning results on `main`.
 - [ ] 0.4a `config.py` (incl. `mode`) — todo
 - [ ] 0.4b `store.py`, `dradar cost` — todo
 - [ ] 0.4c `llm.py` (incl. `gemini`), AI-credential tests — todo
