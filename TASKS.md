@@ -10,7 +10,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] 0.4a `config.py` (incl. `mode`) — done (reviewer APPROVE; security gate green)
 - [x] 0.4b `store.py`, `dradar cost` — done (reviewer APPROVE, findings fixed; security gate green). pytest reads `src/` directly because macOS can hide the editable `.pth`.
 - [x] 0.4c `llm.py` (incl. `gemini`), AI-credential tests — done (reviewer APPROVE; security gate green). Follow-ups: refuse `OPENAI_ADMIN_KEY` as `api_key_env`; clearer Ollama error messages; Gemini `json_schema` shape not tried against a live server.
-- [ ] 0.5 Prove the Claude Code guards (hooks) — todo
+- [ ] 0.5 Prove the Claude Code guards (hooks) — `tests/test_hooks.py` done; format and Stop hooks triggered live; live `eval/labels/` block not run (waiting on Shrey's OK). Known `guard.sh` gaps (not patched, D7, no tests; `guard.sh` only, other layers not tested): a chained command starting with a read-only one (`ls ...; touch ...`) passes, as does `cd eval && touch labels/x`; shell writes to `.env`, `.claude/settings.json` and hooks are not checked; `NotebookEdit` paths (`notebook_path`) are not read; relative paths, `..` or `//` segments and case variants do not match the file patterns. Fix for Shrey: the two plan changes, plus resolving and case-folding the path before matching.
 
 ## Later phases
 See `docs/BUILD_PLAN.md`. The architect adds each phase's tasks here when its plan is approved.
