@@ -1,6 +1,6 @@
 # CR-001 — Three ways to run: key, agent, basic
 
-Status: **approved by Shrey (11 Dec 2026), not yet applied.** Apply it before Phase 0 is planned.
+Status: **applied before Phase 0.** (Approved by Shrey; applied together with `CR-001-decisions.md`, which wins where the two differ.)
 Owner: architect (Opus) edits the docs; Shrey reviews the diff.
 
 ## Why
@@ -82,4 +82,4 @@ delta-radar gets three run modes. **Key mode** (today's design): delta-radar cal
 ## Done when
 - All edits above are made, cross-file consistent (tool names, commands, gates), and CLAUDE.md is still under 120 lines.
 - `rg -n "agent mode|basic mode|key mode" docs CLAUDE.md` shows each mode described in PRD, ARCHITECTURE, EVAL, DESIGN, SECURITY_PLAN.
-- Shrey has seen the diff summary and said yes. This file's status line is changed to "applied on <date>".
+- Shrey has seen the diff summary and said yes. This file's status line is changed to "applied before Phase 0".

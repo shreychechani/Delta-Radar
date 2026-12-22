@@ -5,4 +5,5 @@
 - API keys come only from environment variables or the OS keyring. Never log them, never write them to the cache, config or error messages.
 - Network calls only in src/delta_radar/sources/ (incl. full text and Semantic Scholar), llm.py, deliver/email.py, and embed.py for the one-time pinned model download. arXiv: one request every 3 seconds, one connection.
 - GitHub workflows: actions pinned to commit SHAs, least-privilege permissions, no pull_request_target with PR checkout, no secrets in logs.
-- Don't disable or weaken tests in tests/test_no_leak.py or any test marked injection.
+- Never read, store or pass on any AI app's credentials or session tokens (`~/.claude`, `~/.codex`, `~/.gemini`, `~/.agents`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_AUTH_TOKEN`); detect AI apps by PATH only. In agent mode every submission from the host app is untrusted and must be validated; no MCP tool result may contain file paths, file contents or the profile name.
+- Don't disable or weaken tests in tests/test_no_leak.py, tests/test_no_ai_creds.py, any test marked injection or any test marked agent.

@@ -17,6 +17,7 @@ htmlcov/
 !.env.example
 .delta/
 CLAUDE.local.md
+SCHEDULE.local.md
 .claude/settings.local.json
 .claude/claude-security-guidance.local.md
 .claude/worktrees/

@@ -14,5 +14,7 @@ Run each check and print a table: check · command · PASS/FAIL · first relevan
 6. Workflows: `zizmor .github/workflows/` (if the folder exists)
 7. Privacy: `uv run pytest -q tests/test_no_leak.py` (once it exists)
 8. Untrusted text: `uv run pytest -q -m injection` (once those tests exist)
+9. Agent-mode validation: `uv run pytest -q -m agent` (once those tests exist)
+10. AI-app credentials: `uv run pytest -q tests/test_no_ai_creds.py` (once it exists; grep part and runtime part)
 
 Overall PASS only if every check passes. If something fails, explain the finding and the smallest fix; do not change code unless I ask. Never mark a finding as a false positive without showing why.
