@@ -1,0 +1,262 @@
+"""arXiv through its API: queries, paging, parsing and retries.
+
+The API is https://info.arxiv.org/help/api/user-manual.html. Everything in an answer
+is untrusted text.
+"""
+
+import io
+import logging
+import re
+from collections.abc import Iterator, Sequence
+from contextlib import nullcontext
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any, NamedTuple
+
+import feedparser
+import httpx2
+
+from delta_radar.config import is_category
+from delta_radar.sources import base
+from delta_radar.sources.base import Paper, SourceError
+from delta_radar.sources.limiter import RateLimiter
+from delta_radar.store import default_db_path
+
+API_URL = "https://export.arxiv.org/api/query"
+PAGE_SIZE = 1000  # arXiv allows 2,000; smaller pages answer faster
+MAX_RESULTS = 30_000  # arXiv's cap per query
+
+_SEARCH_WORDS = 12
+_SEARCH_LIMIT = 200
+_WAITS = (10, 30, 60)  # before tries 2, 3 and 4
+_MAX_RETRY_AFTER = 120
+
+_ID = re.compile(
+    r"(?:arXiv:|https?://(?:(?:www|export)\.)?arxiv\.org/(?:abs|pdf)/)?"
+    r"(\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?/\d{7})"
+    r"(?:v([1-9]\d{0,3}))?",
+    re.ASCII,
+)
+_WORD = re.compile(r"[^\W_]+(?:-[^\W_]+)*")
+
+_NOT_ACCEPTED = "arXiv did not accept the request."
+_UNREADABLE = "arXiv sent an answer delta-radar could not read. Try again later."
+_RATE_LIMITED = "arXiv is rate-limiting. Wait a few minutes and run the command again."
+_UNREACHABLE = "Could not reach arXiv. Check your connection and run the command again."
+_TOO_MANY = "That is too many papers for one arXiv request. Use fewer days or categories."
+
+_log = logging.getLogger(__name__)
+
+
+def split_id(text: str) -> tuple[str, int | None] | None:
+    """An arXiv ID, "arXiv:" name or abs/pdf link as (base ID, version), or None."""
+    match = _ID.fullmatch(text)
+    if match is None:
+        return None
+    base_id, version = match.groups()
+    return base_id, None if version is None else int(version)
+
+
+class FeedPage(NamedTuple):
+    total: int
+    # The plan's name for it; it hides tuple.count, which nothing here uses.
+    count: int  # pyright: ignore[reportIncompatibleMethodOverride]  # includes skipped entries
+    papers: list[Paper]
+
+
+class _Unreadable(Exception):
+    """An answer that is not a whole feed. Asking again may help."""
+
+
+def _paper(entry: Any) -> Paper | None:  # feedparser has no useful types
+    try:
+        found = split_id(entry["id"])
+        if found is None:
+            return None
+        terms = [entry.get("arxiv_primary_category", {}).get("term", "")]
+        terms += [tag.get("term") or "" for tag in entry.get("tags", [])]
+        return Paper(
+            id=found[0],
+            version=found[1] or 1,
+            source="arxiv",
+            title=entry["title"],
+            abstract=entry["summary"],
+            authors=tuple(author.get("name", "") for author in entry.get("authors", [])),
+            categories=tuple(dict.fromkeys(term for term in terms if is_category(term))),
+            published=datetime.fromisoformat(entry["published"]),
+        )
+    except (AttributeError, KeyError, TypeError, ValueError):  # pydantic's is a ValueError
+        return None
+
+
+def parse_feed(content: bytes) -> FeedPage:
+    """One answer as a page. Raises only _Unreadable or SourceError."""
+    try:
+        return _read_feed(content)
+    except (_Unreadable, SourceError):
+        raise
+    except Exception:  # feedparser raises many types on bad bytes
+        raise _Unreadable from None
+
+
+def _read_feed(content: bytes) -> FeedPage:
+    # Always a stream: feedparser may open a string or bytes as a URL or file name.
+    feed: Any = feedparser.parse(io.BytesIO(content))
+    total = feed.feed.get("opensearch_totalresults", "")
+    if feed.bozo or not (
+        isinstance(total, str) and len(total) <= 9 and total.isascii() and total.isdigit()
+    ):
+        raise _Unreadable
+    if any("/api/errors" in entry.get("id", "") for entry in feed.entries):
+        raise SourceError(_NOT_ACCEPTED)
+    papers = [paper for entry in feed.entries if (paper := _paper(entry)) is not None]
+    skipped = len(feed.entries) - len(papers)
+    if skipped:
+        noun = "paper" if skipped == 1 else "papers"
+        _log.warning("Skipped %d %s from arXiv that could not be read.", skipped, noun)
+    return FeedPage(int(total), len(feed.entries), papers)
+
+
+def _refused(content: bytes) -> bool:
+    """Whether the body is arXiv's own error entry."""
+    try:
+        parse_feed(content)
+    except SourceError:
+        return True
+    except _Unreadable:
+        return False
+    return False
+
+
+class _Retry(NamedTuple):
+    message: str  # for after the last try
+    rate_limited: bool = False
+    retry_after: int = 0
+
+
+def _retry_after(response: httpx2.Response) -> int:
+    value = response.headers.get("Retry-After", "")
+    if not (value.isascii() and value.isdigit()):
+        return 0
+    # By length first: int() refuses a very long number.
+    return _MAX_RETRY_AFTER if len(value) > 3 else min(int(value), _MAX_RETRY_AFTER)
+
+
+def _try_once(client: httpx2.Client, params: dict[str, str], start: int) -> FeedPage | _Retry:
+    try:
+        response = client.get(API_URL, params=params, follow_redirects=False)
+    except httpx2.TransportError:
+        return _Retry(_UNREACHABLE)
+    except httpx2.DecodingError:
+        return _Retry(_UNREADABLE)
+    status = response.status_code
+    if status in (429, 503):
+        return _Retry(_RATE_LIMITED, True, _retry_after(response))
+    if 500 <= status < 600:
+        message = f"arXiv returned HTTP {status}. Try again later."
+        return _Retry(message, retry_after=_retry_after(response))
+    if status == 400 and _refused(response.content):
+        raise SourceError(_NOT_ACCEPTED)
+    if status != 200:
+        raise SourceError(f"arXiv returned HTTP {status}.")
+    try:
+        page = parse_feed(response.content)
+    except _Unreadable:
+        return _Retry(_UNREADABLE)
+    if page.count == 0 and start < page.total:  # a known arXiv hiccup
+        return _Retry(_UNREADABLE)
+    return page
+
+
+def _stamp(moment: datetime) -> str:
+    return moment.strftime("%Y%m%d%H%M")
+
+
+def _submitted(first: datetime, last: datetime) -> str:
+    return f"submittedDate:[{_stamp(first)} TO {_stamp(last)}]"
+
+
+class ArxivSource:
+    name: str = "arxiv"
+    rate_limit_seconds: float = 3.0
+
+    def __init__(
+        self, *, http_client: httpx2.Client | None = None, limiter: RateLimiter | None = None
+    ) -> None:
+        self._client = http_client
+        self._limiter = limiter or RateLimiter(
+            default_db_path().parent / "arxiv-limit.db", self.rate_limit_seconds
+        )
+
+    def fetch_new(
+        self, since: datetime, until: datetime, categories: Sequence[str]
+    ) -> Iterator[Paper]:
+        """Papers first submitted between since and until, oldest first."""
+        if since.utcoffset() is None or until.utcoffset() is None:
+            raise ValueError("since and until need a time zone")
+        if since >= until:
+            raise ValueError("since must be before until")
+        if not categories or not all(is_category(name) for name in categories):
+            raise ValueError("use arXiv category names such as cs.LG")
+        first = since.astimezone(UTC).replace(second=0, microsecond=0)
+        last = until.astimezone(UTC)
+        if last.second or last.microsecond:
+            last = last.replace(second=0, microsecond=0) + timedelta(minutes=1)
+        wanted = " OR ".join(f"cat:{name}" for name in categories)
+        query = f"({wanted}) AND {_submitted(first, last)}"
+        yield from self._pages(query, "submittedDate", "ascending")
+
+    def search(self, query: str, window: tuple[date, date], limit: int) -> Iterator[Paper]:
+        """Papers with every word of the query, submitted in the window, best match first."""
+        words = _WORD.findall(query)[:_SEARCH_WORDS]
+        if not words:
+            raise ValueError("the search has no words")
+        if not 1 <= limit <= _SEARCH_LIMIT:
+            raise ValueError(f"limit must be from 1 to {_SEARCH_LIMIT}")
+        first = datetime.combine(window[0], time())
+        last = datetime.combine(window[1] + timedelta(days=1), time())
+        # The quotes keep words such as OR from acting as operators.
+        terms = " AND ".join(f'all:"{word}"' for word in words)
+        yield from self._pages(
+            f"{terms} AND {_submitted(first, last)}", "relevance", "descending", limit
+        )
+
+    def _pages(
+        self, query: str, sort_by: str, sort_order: str, limit: int | None = None
+    ) -> Iterator[Paper]:
+        opened = base.make_client() if self._client is None else nullcontext(self._client)
+        with opened as client:
+            start = 0
+            while True:
+                size = PAGE_SIZE if limit is None else min(PAGE_SIZE, limit - start)
+                params = {
+                    "search_query": query,
+                    "start": str(start),
+                    "max_results": str(size),
+                    "sortBy": sort_by,
+                    "sortOrder": sort_order,
+                }
+                page = self._request(client, params, start)
+                if limit is None and page.total > MAX_RESULTS:
+                    raise SourceError(_TOO_MANY)
+                yield from page.papers if limit is None else page.papers[: limit - start]
+                start += page.count
+                if start >= page.total or (limit is not None and start >= limit):
+                    return
+
+    def _request(self, client: httpx2.Client, params: dict[str, str], start: int) -> FeedPage:
+        """One page, in up to 4 tries, each holding the limiter."""
+        waits = iter(_WAITS)
+        while True:
+            with self._limiter.slot():
+                result = _try_once(client, params, start)
+                if isinstance(result, FeedPage):
+                    return result
+                wait = next(waits, None)
+                if wait is None:
+                    break
+                # The limiter does the waiting, so other processes wait too.
+                seconds = max(wait, result.retry_after)
+                self._limiter.back_off(seconds)
+                reason = "is rate-limiting" if result.rate_limited else "did not answer"
+                _log.warning("arXiv %s; retrying in %d s", reason, seconds)
+        raise SourceError(result.message)

@@ -26,7 +26,7 @@ PROJECT_URL = "https://github.com/shreychechani/Delta-Radar"
 USER_AGENT = f"delta-radar/{__version__} (+{PROJECT_URL})"
 ENTRY_POINT_GROUP = "delta_radar.sources"
 
-_BUILT_IN: dict[str, str] = {}
+_BUILT_IN: dict[str, str] = {"arxiv": "delta_radar.sources.arxiv:ArxivSource"}
 
 _MODEL = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 

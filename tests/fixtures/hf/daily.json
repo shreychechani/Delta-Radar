@@ -1,0 +1,47 @@
+[
+  {
+    "paper": {
+      "id": "2612.18501",
+      "title": "OpenPhysics-Bench: Measuring Autonomous AI Research at the Frontier of Physics",
+      "publishedAt": "2026-12-11T00:00:00.000Z",
+      "upvotes": 158,
+      "githubRepo": "https://github.com/OpenRSI-Foundation/openphysics-bench"
+    }
+  },
+  {
+    "paper": {
+      "id": "2612.20313",
+      "title": "NexTron: Next-Generation Training Engine for Frontier Models",
+      "publishedAt": "2026-12-12T00:00:00.000Z",
+      "upvotes": 109,
+      "githubRepo": null
+    }
+  },
+  {
+    "paper": {
+      "id": "2612.22396",
+      "title": "HiDream Video: Advancing Physical and Causal Intelligence from Native Generation to Agentic, Programmable, and Interactive Worlds",
+      "publishedAt": "2026-12-14T00:00:00.000Z",
+      "upvotes": 106,
+      "githubRepo": "https://github.com/HiDream-ai/API-World"
+    }
+  },
+  {
+    "paper": {
+      "id": "2612.19038",
+      "title": "ArcheOne-3D: Grounding Any 3D Object in the Wild",
+      "publishedAt": "2026-12-11T00:00:00.000Z",
+      "upvotes": 73,
+      "githubRepo": "https://github.com/ArcheOne-AI/ArcheOne-3D"
+    }
+  },
+  {
+    "paper": {
+      "id": "2612.21487",
+      "title": "Thanks for Failing: Better Test-Time Search from Wrong Attempts",
+      "publishedAt": "2026-12-14T00:00:00.000Z",
+      "upvotes": 57,
+      "githubRepo": "https://github.com/facebookresearch/flex"
+    }
+  }
+]

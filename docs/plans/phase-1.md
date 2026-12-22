@@ -148,7 +148,7 @@ class ArxivSource:
 ```
 The default limiter file is `default_db_path().parent / "arxiv-limit.db"`. With no `http_client`, each query opens one client and closes it at the end.
 
-**`split_id`** accepts `2512.01234`, `2512.01234v2`, `hep-th/9901001v3`, `math.GT/0309136`, an `arXiv:` prefix, and `http(s)://(www.|export.)arxiv.org/(abs|pdf)/…`. Forms: `\d{4}\.\d{4,5}` or `[a-z-]+(\.[A-Z]{2})?/\d{7}`, then an optional `v[1-9]\d*`. ASCII digits only. Anything else → `None`. Phase 2.3 reuses it for seed papers.
+**`split_id`** accepts `2512.01234`, `2512.01234v2`, `hep-th/9901001v3`, `math.GT/0309136`, an `arXiv:` prefix, and `http(s)://(www.|export.)arxiv.org/(abs|pdf)/…`. Forms: `\d{4}\.\d{4,5}` or `[a-z-]+(\.[A-Z]{2})?/\d{7}`, then an optional `v[1-9]\d{0,3}` (versions 1 to 9999). ASCII digits only. Anything else → `None`. Phase 2.3 reuses it for seed papers.
 
 **`parse_feed`**: `feedparser.parse(io.BytesIO(content))`. Always a stream: given a string or bytes, `feedparser` may treat it as a URL or file name and open it.
 - `total` from `feed.opensearch_totalresults`. If it is missing or not a number, or `bozo` is set → a private `_Unreadable` error (the caller retries).
@@ -160,7 +160,7 @@ The default limiter file is `default_db_path().parent / "arxiv-limit.db"`. With 
 
 **`search`**: words are `re.findall(r"[^\W_]+(?:-[^\W_]+)*", query)`, at most 12, joined as `all:"word" AND all:"word"`; the quotes keep words such as `OR` harmless. Add `submittedDate` from the first day 0000 to the day after the last day 0000. `sortBy=relevance`, `sortOrder=descending`, `limit` 1 to 200. No words → `ValueError`.
 
-**Paging:** `start` grows by `count`. Stop at `total` or `limit`. `total > MAX_RESULTS` → `SourceError("That is too many papers for one arXiv request. Use fewer days or categories.")`.
+**Paging:** `start` grows by `count`. Stop at `total` or `limit`. In `fetch_new`, `total > MAX_RESULTS` → `SourceError("That is too many papers for one arXiv request. Use fewer days or categories.")`. `search` just stops at its `limit`, however large `total` is, and never yields more than `limit`, even if the server sends more.
 
 **One request**, up to 4 tries, each in its own `limiter.slot()`, redirects off. Waits before tries 2, 3, 4: 10, 30, 60 s, set with `back_off`, so other processes wait too. `Retry-After` in whole seconds can lengthen a wait, up to 120 s.
 
@@ -171,6 +171,7 @@ The default limiter file is `default_db_path().parent / "arxiv-limit.db"`. With 
 | 429, 503 | retry | `arXiv is rate-limiting. Wait a few minutes and run the command again.` |
 | other 5xx | retry | `arXiv returned HTTP <status>. Try again later.` |
 | `httpx2.TransportError` (includes timeouts) | retry | `Could not reach arXiv. Check your connection and run the command again.` |
+| 400 whose body is arXiv's error entry | stop | `arXiv did not accept the request.` |
 | anything else | stop | `arXiv returned HTTP <status>.` |
 
 Before each retry, log a warning: `arXiv is rate-limiting; retrying in 10 s` or `arXiv did not answer; retrying in 10 s`. Use `logging.getLogger(__name__)`; Python prints warnings to stderr with no setup. Raise `SourceError` after the `except` block, as `llm.py` does, so no library error stays attached to it.
