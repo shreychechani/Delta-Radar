@@ -10,7 +10,7 @@ import httpx2
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from delta_radar import __version__
 from delta_radar.sources import base
@@ -20,6 +20,7 @@ from delta_radar.sources.base import (
     Source,
     SourceError,
     clean_text,
+    find_code_url,
     load_source,
     make_client,
 )
@@ -145,6 +146,79 @@ def test_good_code_urls(host):
 def test_bad_code_urls(url):
     with pytest.raises(ValidationError):
         paper(code_url=url)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Code: https://github.com/microsoft/LoRA.", "https://github.com/microsoft/LoRA"),
+        ("github.com/a/b.git", "https://github.com/a/b"),
+        ("see github.com/a/b.git.", "https://github.com/a/b"),
+        ("https://github.com/a/b/tree/main", "https://github.com/a/b"),
+        ("http://www.gitlab.com/a/b?x=1", "https://gitlab.com/a/b"),
+        ("(codeberg.org/a_1/b-2), and", "https://codeberg.org/a_1/b-2"),
+        ("bitbucket.org/a/b#readme", "https://bitbucket.org/a/b"),
+        ("github.com/a/.github", "https://github.com/a/.github"),
+        ("github.com/orgs/x then github.com/a/b", "https://github.com/a/b"),
+        ("github.com/../x then github.com/a/b", "https://github.com/a/b"),
+        ("github.com/a/b and github.com/c/d", "https://github.com/a/b"),
+    ],
+)
+def test_find_code_url(text, expected):
+    assert find_code_url(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "no links",
+        "evilgithub.com/a/b",
+        "gist.github.com/a/b",
+        "my-github.com/a/b",
+        "x@github.com/a/b",
+        "https://a.github.io/project/page",
+        "https://github.com.evil.example/a/b",
+        "https://github.com/only-owner",
+        "github.com/./b",
+        "github.com/../b",
+        "github.com/a/.",
+        "github.com/a/..",
+        "github.com/a/...",
+        "github.com/a/.git",
+        "github.com/a/..git",
+        "github.com/" + "a" * 101 + "/b",
+        "github.com/a/" + "b" * 101,
+    ]
+    + [
+        f"github.com/{owner}/x"
+        for owner in ["orgs", "topics", "features", "sponsors", "about", "marketplace"]
+    ],
+)
+def test_find_code_url_finds_nothing(text):
+    assert find_code_url(text) is None
+
+
+def test_find_code_url_reads_a_latex_escaped_underscore():
+    assert find_code_url(r"\url{https://github.com/a/b\_c}") == "https://github.com/a/b_c"
+
+
+def test_find_code_url_takes_texts_in_order():
+    assert find_code_url(None, "", "github.com/c/d", "github.com/a/b") == ("https://github.com/c/d")
+    assert find_code_url() is None
+
+
+link_parts = st.sampled_from(
+    ["github.com", "gitlab.com", "https://", "www.", "/", ".", "..", ".git", "orgs", "a", " ", "@"]
+)
+
+
+@given(st.text() | st.lists(link_parts).map("".join))
+def test_find_code_url_gives_none_or_a_code_url(text):
+    found = find_code_url(text)
+    if found is not None:
+        TypeAdapter(base.CodeUrl).validate_python(found)
+        assert not {".", ".."} & set(found.split("/")[3:])
 
 
 def test_naive_published_is_refused():

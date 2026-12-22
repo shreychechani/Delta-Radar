@@ -20,7 +20,7 @@ delta-radar/
 │   ├─ embed.py           fastembed bge-small-en-v1.5 (384-d), CPU, cached by content hash
 │   ├─ taxonomy/          techniques.yaml, loader, IDF
 │   ├─ profile/           repo_scan.py (deps/imports/configs/README; skips AI-app folders such as .claude, .codex, .gemini, .agents, .cursor), notes.py, seeds.py (arXiv IDs, BibTeX), build.py
-│   ├─ sources/           base.py (plugin protocol §8), limiter.py (one request at a time, across processes), arxiv.py (metadata, search, full_text: HTML→PDF fallback), hf_daily.py, semantic_scholar.py (search + eval baseline)
+│   ├─ sources/           base.py (plugin protocol §8, code-link detection), limiter.py (one request at a time, across processes), arxiv.py (metadata, search, full_text: HTML→PDF fallback), hf_daily.py (votes and code links, a signal not a source), semantic_scholar.py (search + eval baseline)
 │   ├─ match/             candidates.py (no-LLM score), rerank.py, threshold.py
 │   ├─ search/            expand.py (query expansion), collect.py, themes.py
 │   ├─ cards/             sentences.py, generate.py, verify.py   (full text comes from Source.full_text)
