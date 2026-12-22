@@ -3,6 +3,7 @@
 Every paper field is untrusted text from outside: it is cleaned and checked here.
 """
 
+import re
 import unicodedata
 from collections.abc import Iterator, Sequence
 from datetime import date, datetime
@@ -27,6 +28,15 @@ USER_AGENT = f"delta-radar/{__version__} (+{PROJECT_URL})"
 ENTRY_POINT_GROUP = "delta_radar.sources"
 
 _BUILT_IN: dict[str, str] = {"arxiv": "delta_radar.sources.arxiv:ArxivSource"}
+
+# The host must not be the tail of another one (evilgithub.com, gist.github.com).
+_CODE_LINK = re.compile(
+    r"(?<![^\W_])(?<![.@-])(?:https?://)?(?:www\.)?"
+    r"(github\.com|gitlab\.com|codeberg\.org|bitbucket\.org)"
+    r"/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)"
+)
+# Site pages, not repositories; "." and ".." would walk up the path.
+_NOT_OWNERS = {".", "..", "orgs", "topics", "features", "sponsors", "about", "marketplace"}
 
 _MODEL = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
@@ -59,6 +69,19 @@ CodeUrl = Annotated[
     ),
 ]
 _CleanStr = Annotated[str, BeforeValidator(_clean_value)]
+
+
+def find_code_url(*texts: str | None) -> str | None:
+    """The first link to a code repository, texts in order. Never opened, only stored."""
+    for text in texts:
+        for match in _CODE_LINK.finditer((text or "").replace("\\_", "_")):
+            host, owner, repo = match.groups()
+            repo = repo.rstrip(".").removesuffix(".git").rstrip(".")  # "" for "." and ".."
+            if owner.lower() in _NOT_OWNERS or not repo:
+                continue
+            if len(owner) <= 100 and len(repo) <= 100:
+                return f"https://{host}/{owner}/{repo}"
+    return None
 
 
 class Paper(BaseModel):

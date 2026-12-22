@@ -17,7 +17,7 @@ import httpx2
 
 from delta_radar.config import is_category
 from delta_radar.sources import base
-from delta_radar.sources.base import Paper, SourceError
+from delta_radar.sources.base import Paper, SourceError, find_code_url
 from delta_radar.sources.limiter import RateLimiter
 from delta_radar.store import default_db_path
 
@@ -83,6 +83,7 @@ def _paper(entry: Any) -> Paper | None:  # feedparser has no useful types
             authors=tuple(author.get("name", "") for author in entry.get("authors", [])),
             categories=tuple(dict.fromkeys(term for term in terms if is_category(term))),
             published=datetime.fromisoformat(entry["published"]),
+            code_url=find_code_url(entry.get("arxiv_comment"), entry["summary"]),
         )
     except (AttributeError, KeyError, TypeError, ValueError):  # pydantic's is a ValueError
         return None

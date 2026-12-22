@@ -41,12 +41,14 @@ def entry(
     published: str = "2026-12-08T10:00:00Z",
     categories: tuple[str, ...] = ("cs.LG",),
     primary: str = "cs.LG",
+    comment: str = "",
 ) -> str:
     tags = "".join(f'<category term="{term}"/>' for term in categories)
     return (
         f"<entry><id>http://arxiv.org/abs/2612.{number:05d}v1</id>"
         f"<title>{escape(title)}</title><summary>{escape(summary)}</summary>"
         f"<published>{published}</published>{tags}"
+        f"<arxiv:comment>{escape(comment)}</arxiv:comment>"
         f'<arxiv:primary_category term="{primary}"/>'
         "<author><name>Ada Lovelace</name></author></entry>"
     )
@@ -193,6 +195,8 @@ def test_recorded_ids():
     assert len(lora.authors) == 8
     assert lora.categories == ("cs.CL", "cs.AI", "cs.LG")
     assert lora.published == datetime(2021, 6, 17, 17, 37, 18, tzinfo=UTC)
+    assert lora.code_url == "https://github.com/microsoft/LoRA"
+    assert papers["hep-th/9901001"].code_url is None
     assert papers["hep-th/9901001"].categories == ("hep-th",)
     assert papers["hep-th/9901001"].abstract.startswith("We explicitly")
 
@@ -222,6 +226,11 @@ def test_recorded_error_entry_is_refused_after_one_request(status, caplog):
 def test_categories_primary_first_without_acm_or_msc_codes():
     content = feed(entry(categories=("cs.AI", "I.2.7", "68T50", "cs.CL"), primary="cs.CL"))
     assert parse_feed(content).papers[0].categories == ("cs.CL", "cs.AI")
+
+
+def test_the_code_link_in_the_comment_wins_over_the_abstract():
+    content = feed(entry(summary="At github.com/a/abstract.", comment="github.com/a/comment"))
+    assert parse_feed(content).papers[0].code_url == "https://github.com/a/comment"
 
 
 def test_text_is_cleaned_and_markup_is_left_alone():
