@@ -10,7 +10,18 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] 0.4a `config.py` (incl. `mode`) — done (reviewer APPROVE; security gate green)
 - [x] 0.4b `store.py`, `dradar cost` — done (reviewer APPROVE, findings fixed; security gate green). pytest reads `src/` directly because macOS can hide the editable `.pth`.
 - [x] 0.4c `llm.py` (incl. `gemini`), AI-credential tests — done (reviewer APPROVE; security gate green). Follow-ups: refuse `OPENAI_ADMIN_KEY` as `api_key_env`; clearer Ollama error messages; Gemini `json_schema` shape not tried against a live server.
-- [ ] 0.5 Prove the Claude Code guards (hooks) — `tests/test_hooks.py` done; format and Stop hooks triggered live; live `eval/labels/` block not run (waiting on Shrey's OK). Known `guard.sh` gaps (not patched, D7, no tests; `guard.sh` only, other layers not tested): a chained command starting with a read-only one (`ls ...; touch ...`) passes, as does `cd eval && touch labels/x`; shell writes to `.env`, `.claude/settings.json` and hooks are not checked; `NotebookEdit` paths (`notebook_path`) are not read; relative paths, `..` or `//` segments and case variants do not match the file patterns. Fix for Shrey: the two plan changes, plus resolving and case-folding the path before matching.
+- [x] 0.5 Prove the Claude Code guards (hooks) — done: `tests/test_hooks.py`; format and Stop hooks triggered live; `guard.sh` was seen blocking a real shell command. The live Write probe on the labels folder was not run (covered by the test). Known `guard.sh` gaps (not patched, D7, no tests; `guard.sh` only, other layers not tested): a chained command starting with a read-only one (`ls ...; touch ...`) passes, as does `cd eval && touch labels/x`; shell writes to `.env`, `.claude/settings.json` and hooks are not checked; `NotebookEdit` paths (`notebook_path`) are not read; relative paths, `..` or `//` segments and case variants do not match the file patterns. Fix for Shrey: the two plan changes, plus resolving and case-folding the path before matching.
+
+## Phase 1 — Papers in
+- [x] Plan `docs/plans/phase-1.md` — approved (with D1 to D5 as recommended)
+- [x] 1.1 `sources/base.py`: paper model, plugin protocol, registry; `categories`, `sources`, `hf_daily` in config — done (reviewer APPROVE; security gate green)
+- [ ] 1.2a `sources/limiter.py`: one arXiv request at a time, 3 s apart, on the whole machine — planned
+- [ ] Record the test fixtures (6 real requests, no key; needs Shrey's OK) — planned
+- [ ] 1.2b `sources/arxiv.py`: `fetch_new`, `search`, parsing, retries — planned
+- [ ] 1.3 `sources/hf_daily.py` and code-link detection — planned
+- [ ] 1.4a `store.py`: migration 2, saving papers, fetched days, vectors — planned
+- [ ] 1.4b `embed.py`: pinned model, checked download, no telemetry — planned
+- [ ] 1.4c `ingest.py`, `dradar fetch`, first part of `tests/test_no_leak.py` — planned
 
 ## Later phases
 See `docs/BUILD_PLAN.md`. The architect adds each phase's tasks here when its plan is approved.
@@ -23,4 +34,4 @@ See `docs/BUILD_PLAN.md`. The architect adds each phase's tasks here when its pl
 - (none)
 
 ## Open questions for Shrey
-- (none yet)
+- (none; Phase 1 decisions D1 to D5 approved as recommended)

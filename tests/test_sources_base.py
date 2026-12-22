@@ -1,0 +1,302 @@
+"""sources/base.py: paper model, plugin protocol, registry."""
+
+import sys
+import types
+import unicodedata
+from datetime import UTC, datetime
+from importlib.metadata import EntryPoint
+
+import httpx2
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+from pydantic import ValidationError
+
+from delta_radar import __version__
+from delta_radar.sources import base
+from delta_radar.sources.base import (
+    Paper,
+    PaperSignal,
+    Source,
+    SourceError,
+    clean_text,
+    load_source,
+    make_client,
+)
+
+# Every code point, surrogates included, with the troublesome ones drawn often.
+any_text = st.text(
+    st.one_of(
+        st.characters(exclude_categories=()),
+        st.sampled_from(" \t\n\r\x00\x1b\x1c\x85\xa0\u200b\u202e\ufeff\ud800a"),
+    )
+)
+
+
+@given(any_text)
+def test_clean_text_leaves_nothing_to_clean(text):
+    cleaned = clean_text(text)
+    assert clean_text(cleaned) == cleaned
+    assert not any(unicodedata.category(char) in {"Cc", "Cf", "Cs"} for char in cleaned)
+    assert "  " not in cleaned
+    assert cleaned == cleaned.strip()
+
+
+@given(
+    st.lists(st.text("abc<>.", min_size=1), min_size=1), st.sampled_from([" ", "\n", " \t\r\n "])
+)
+def test_clean_text_keeps_the_words(words, gap):
+    assert clean_text(gap + gap.join(words) + gap) == " ".join(words)
+
+
+def test_clean_text_leaves_one_space_around_a_dropped_character():
+    assert clean_text("a \u200b b") == "a b"
+
+
+def test_clean_text_removes_escape_codes_and_direction_marks():
+    assert clean_text("a\x1b[31mred\u202e b\u200b\nc") == "a[31mred b c"
+
+
+def paper(**changes: object) -> Paper:
+    fields: dict[str, object] = {
+        "id": "2106.09685",
+        "source": "arxiv",
+        "title": "A title",
+        "abstract": "An abstract",
+        "published": datetime(2026, 1, 2, tzinfo=UTC),
+    }
+    return Paper.model_validate(fields | changes)
+
+
+def test_paper_defaults():
+    made = paper()
+    assert (made.version, made.authors, made.categories, made.code_url) == (1, (), (), None)
+
+
+def test_paper_text_is_cleaned_and_empty_authors_dropped():
+    made = paper(title=" A\n title ", abstract="x\x00 y", authors=["  Ada\tL ", " ", "\u200b"])
+    assert (made.title, made.abstract, made.authors) == ("A title", "x y", ("Ada L",))
+
+
+def test_paper_surrogates_are_removed():
+    made = paper(title="a\ud800", authors=["b\udfff"])
+    assert (made.title, made.authors) == ("a", ("b",))
+
+
+def test_paper_source_and_categories_are_cleaned():
+    made = paper(source=" ar\x1bxiv\n", categories=["cs.LG\x00", " ", "\u200b", " stat.ML "])
+    assert (made.source, made.categories) == ("arxiv", ("cs.LG", "stat.ML"))
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [{"id": "DRADARCANARY x"}, {"title": "DRADARCANARY" * 100}, {"DRADARCANARY_field": 1}],
+)
+def test_paper_errors_hide_the_input(bad):
+    with pytest.raises(ValidationError) as info:
+        paper(**bad)
+    assert "input_value" not in str(info.value)
+
+
+def test_paper_signal_errors_hide_the_input():
+    with pytest.raises(ValidationError) as info:
+        PaperSignal.model_validate({"paper_id": "DRADARCANARY x", "upvotes": 1})
+    assert "DRADARCANARY" not in str(info.value)
+
+
+@pytest.mark.parametrize(("field", "limit"), [("title", 1_000), ("abstract", 20_000)])
+def test_text_limits_apply_to_the_cleaned_text(field, limit):
+    assert len(getattr(paper(**{field: "  " + "x" * limit + "\x00 "}), field)) == limit
+    for bad in ["x" * (limit + 1), "", " \n\x1b", 5]:
+        with pytest.raises(ValidationError):
+            paper(**{field: bad})
+
+
+@pytest.mark.parametrize("paper_id", ["2106.09685", "hep-th/9901001", "10.1101:x_y", "a" * 100])
+def test_good_paper_ids(paper_id):
+    assert paper(id=paper_id).id == paper_id
+
+
+@pytest.mark.parametrize("paper_id", ["", "a" * 101, ".x", "/x", "a b", "a\n", "a?b"])
+def test_bad_paper_ids(paper_id):
+    with pytest.raises(ValidationError):
+        paper(id=paper_id)
+
+
+@pytest.mark.parametrize("host", ["github.com", "gitlab.com", "codeberg.org", "bitbucket.org"])
+def test_good_code_urls(host):
+    url = f"https://{host}/Owner_1/repo.name-2"
+    assert paper(code_url=url).code_url == url
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://github.com/a/b",
+        "https://evil.com/a/b",
+        "https://github.com.evil.com/a/b",
+        "https://github.com/a",
+        "https://github.com/a/b/c",
+        "https://github.com/a/b?x=1",
+        "https://github.com/a/b\n",
+        "https://github.com/" + "a" * 101 + "/b",
+    ],
+)
+def test_bad_code_urls(url):
+    with pytest.raises(ValidationError):
+        paper(code_url=url)
+
+
+def test_naive_published_is_refused():
+    with pytest.raises(ValidationError):
+        paper(published=datetime(2026, 1, 2))
+
+
+def test_paper_is_frozen_and_closed():
+    with pytest.raises(ValidationError):
+        paper(extra="x")
+    with pytest.raises(ValidationError):
+        paper(version=0)
+    with pytest.raises(ValidationError):
+        paper().version = 2  # type: ignore[misc]
+
+
+def test_paper_signal():
+    signal = PaperSignal(paper_id="2106.09685", upvotes=0)
+    assert signal.code_url is None
+    for bad in [{"upvotes": -1}, {"upvotes": 1, "extra": 2}, {"upvotes": 1, "paper_id": "a b"}]:
+        with pytest.raises(ValidationError):
+            PaperSignal.model_validate({"paper_id": "x"} | bad)
+    with pytest.raises(ValidationError):
+        signal.upvotes = 2  # type: ignore[misc]
+
+
+def test_make_client_sends_the_user_agent(monkeypatch):
+    sent: list[httpx2.Request] = []
+
+    def record(self: object, request: httpx2.Request) -> httpx2.Response:
+        sent.append(request)
+        return httpx2.Response(200)
+
+    monkeypatch.setattr(httpx2.HTTPTransport, "handle_request", record)
+    with make_client() as client:
+        client.get("https://export.arxiv.org/api/query")
+    expected = f"delta-radar/{__version__} (+https://github.com/shreychechani/Delta-Radar)"
+    assert [request.headers.get_list("User-Agent") for request in sent] == [[expected]]
+
+
+def test_make_client_settings():
+    with make_client() as client:
+        assert client.follow_redirects is False
+        assert client.timeout == httpx2.Timeout(60, connect=10)
+    with make_client(follow_redirects=True) as client:
+        assert client.follow_redirects is True
+
+
+class FakeSource:
+    name = "fake"
+    rate_limit_seconds = 1.0
+
+    def fetch_new(self, since, until, categories):
+        yield from ()
+
+    def search(self, query, window, limit):
+        yield from ()
+
+
+class BuiltIn(FakeSource):
+    name = "arxiv"
+
+
+class NotASource:
+    name = "half"
+
+
+class RaisingName(FakeSource):
+    @property
+    def name(self) -> str:  # pyright: ignore[reportIncompatibleVariableOverride]
+        raise RuntimeError("DRADARCANARY /secret/path")
+
+
+def _explodes() -> None:
+    raise RuntimeError("DRADARCANARY /secret/path https://x.example")
+
+
+@pytest.fixture
+def plugins(monkeypatch):
+    """Register fake entry points; returns the list to append to."""
+    module = types.ModuleType("fake_plugin")
+    module.__dict__.update(
+        FakeSource=FakeSource, BuiltIn=BuiltIn, NotASource=NotASource, explodes=_explodes
+    )
+    module.__dict__.update(RaisingName=RaisingName)
+    monkeypatch.setitem(sys.modules, "fake_plugin", module)
+    registered: list[EntryPoint] = []
+
+    def fake_entry_points(*, group: str, name: str) -> list[EntryPoint]:
+        return [ep for ep in registered if ep.group == group and ep.name == name]
+
+    monkeypatch.setattr(base, "entry_points", fake_entry_points)
+
+    def add(name: str, attr: str) -> None:
+        registered.append(EntryPoint(name, f"fake_plugin:{attr}", "delta_radar.sources"))
+
+    return add
+
+
+def test_good_plugin_loads(plugins):
+    plugins("fake", "FakeSource")
+    loaded = load_source("fake")
+    assert isinstance(loaded, FakeSource)
+    assert isinstance(loaded, Source)
+
+
+def test_built_in_wins_over_a_plugin(plugins, monkeypatch):
+    plugins("arxiv", "FakeSource")
+    plugins("arxiv", "FakeSource")
+    monkeypatch.setitem(base._BUILT_IN, "arxiv", "fake_plugin:BuiltIn")
+    assert type(load_source("arxiv")) is BuiltIn
+
+
+def message_for(name: str) -> str:
+    with pytest.raises(SourceError) as info:
+        load_source(name)
+    assert info.value.__context__ is None
+    return str(info.value)
+
+
+def test_unknown_source(plugins):
+    assert message_for("nope") == 'There is no source called "nope". Check sources in config.toml.'
+
+
+def test_source_offered_twice(plugins):
+    plugins("fake", "FakeSource")
+    plugins("fake", "FakeSource")
+    assert message_for("fake") == 'Two installed packages provide a source called "fake".'
+
+
+@pytest.mark.parametrize(
+    ("attr", "error"), [("missing", "AttributeError"), ("explodes", "RuntimeError")]
+)
+def test_source_that_fails_to_load(plugins, attr, error):
+    plugins("bad", attr)
+    assert message_for("bad") == f'The source "bad" could not be loaded ({error}).'
+
+
+def test_source_with_the_wrong_shape(plugins):
+    plugins("half", "NotASource")
+    assert message_for("half") == (
+        'The source "half" does not follow the delta-radar source interface.'
+    )
+
+
+def test_source_whose_name_raises(plugins):
+    plugins("bad", "RaisingName")
+    assert message_for("bad") == 'The source "bad" could not be loaded (RuntimeError).'
+
+
+def test_source_with_another_name(plugins):
+    plugins("other", "FakeSource")
+    assert message_for("other") == (
+        'The source "other" does not follow the delta-radar source interface.'
+    )

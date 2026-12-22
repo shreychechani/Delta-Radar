@@ -15,6 +15,7 @@ from delta_radar.config import (
     LLMConfig,
     Mode,
     config_path,
+    is_category,
     load_config,
 )
 
@@ -383,3 +384,71 @@ def test_key_never_appears_in_errors(tmp_path_factory, key, site):
 def test_key_in_url_never_appears_in_errors(tmp_path_factory, key, shape):
     text = llm_toml(f'provider = "anthropic"\nbase_url = {json.dumps(shape.format(key))}')
     assert_hidden(write(tmp_path_factory.mktemp("cfg"), text), key)
+
+
+def test_source_defaults():
+    config = Config()
+    assert config.categories == ("cs.LG", "cs.CL", "cs.AI", "cs.CV", "cs.IR", "stat.ML")
+    assert config.sources == ("arxiv",)
+    assert config.hf_daily is True
+
+
+def test_source_settings_load(tmp_path):
+    text = (
+        'categories = ["cs.LG", "hep-th", "cond-mat.mes-hall", "physics.acc-ph", "cs.LG"]\n'
+        'sources = ["arxiv", "my_src-2", "arxiv"]\nhf_daily = false\n'
+    )
+    config = load_config(write(tmp_path, text))
+    assert config.categories == ("cs.LG", "hep-th", "cond-mat.mes-hall", "physics.acc-ph")
+    assert config.sources == ("arxiv", "my_src-2")
+    assert config.hf_daily is False
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "gr-qc",
+        "hep-ex",
+        "hep-lat",
+        "hep-ph",
+        "math-ph",
+        "nucl-ex",
+        "nucl-th",
+        "quant-ph",
+        "q-bio.BM",
+        "astro-ph.GA",
+        "math.GT",
+    ],
+)
+def test_more_categories(name):
+    assert is_category(name)
+
+
+@pytest.mark.parametrize("name", ["cs", "CS.LG", "cs.LG OR all:x", "cs.LG\n", "I.2.7", "", "cs."])
+def test_bad_category(tmp_path, name):
+    assert not is_category(name)
+    message = error_for(tmp_path, f"categories = [{json.dumps(name)}]\n")
+    assert "categories" in message
+    assert "use arXiv category names such as cs.LG, not a whole archive" in message
+
+
+def test_bad_category_is_not_echoed(tmp_path):
+    assert_hidden(write(tmp_path, 'categories = ["DRADARCANARY"]\n'), "DRADARCANARY")
+
+
+@pytest.mark.parametrize("name", ["", "Arxiv", "1x", "a b", "a" * 33, "DRADARCANARY"])
+def test_bad_source_name(tmp_path, name):
+    message = error_for(tmp_path, f"sources = [{json.dumps(name)}]\n")
+    assert "sources" in message
+    assert "DRADARCANARY" not in message
+
+
+def test_category_and_source_counts(tmp_path):
+    for text in ["categories = []", "sources = []"]:
+        assert text.split()[0] in error_for(tmp_path, text)
+    many = [f"cs.A{chr(97 + i // 26)}" + chr(97 + i % 26) for i in range(31)]
+    assert "categories" in error_for(tmp_path, f"categories = {json.dumps(many)}")
+    repeated = many[:30] + many[:30]
+    assert (
+        len(load_config(write(tmp_path, f"categories = {json.dumps(repeated)}")).categories) == 30
+    )

@@ -1,0 +1,134 @@
+"""Paper model, source plugin protocol and registry.
+
+Every paper field is untrusted text from outside: it is cleaned and checked here.
+"""
+
+import unicodedata
+from collections.abc import Iterator, Sequence
+from datetime import date, datetime
+from importlib.metadata import EntryPoint, entry_points
+from typing import Annotated, Protocol, runtime_checkable
+
+import httpx2
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+)
+
+from delta_radar import __version__
+
+PROJECT_URL = "https://github.com/shreychechani/Delta-Radar"
+USER_AGENT = f"delta-radar/{__version__} (+{PROJECT_URL})"
+ENTRY_POINT_GROUP = "delta_radar.sources"
+
+_BUILT_IN: dict[str, str] = {}
+
+_MODEL = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+
+
+class SourceError(Exception):
+    """A source failed. The message is safe to print: no URL, path or text from the server."""
+
+
+def clean_text(text: str) -> str:
+    """One line, without control characters, hidden direction marks or lone surrogates."""
+    spaced = " ".join(text.split())  # first: line breaks and tabs are control characters too
+    kept = "".join(c for c in spaced if unicodedata.category(c) not in {"Cc", "Cf", "Cs"})
+    return " ".join(kept.split())  # a dropped character can leave two spaces side by side
+
+
+def _clean_value(value: object) -> object:
+    return clean_text(value) if isinstance(value, str) else value
+
+
+def _drop_empty(names: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(name for name in names if name)
+
+
+PaperId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9:._/-]{0,99}$")]
+CodeUrl = Annotated[
+    str,
+    StringConstraints(
+        pattern=r"^https://(github\.com|gitlab\.com|codeberg\.org|bitbucket\.org)"
+        r"/[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}$"
+    ),
+]
+_CleanStr = Annotated[str, BeforeValidator(_clean_value)]
+
+
+class Paper(BaseModel):
+    model_config = _MODEL
+
+    id: PaperId  # base ID, no version
+    version: int = Field(default=1, ge=1)
+    source: _CleanStr
+    title: _CleanStr = Field(min_length=1, max_length=1_000)
+    abstract: _CleanStr = Field(min_length=1, max_length=20_000)
+    authors: Annotated[tuple[_CleanStr, ...], AfterValidator(_drop_empty)] = ()
+    # the primary one first
+    categories: Annotated[tuple[_CleanStr, ...], AfterValidator(_drop_empty)] = ()
+    published: AwareDatetime  # when version 1 was submitted
+    code_url: CodeUrl | None = None
+
+
+class PaperSignal(BaseModel):
+    model_config = _MODEL
+
+    paper_id: PaperId
+    upvotes: int = Field(ge=0)
+    code_url: CodeUrl | None = None
+
+
+@runtime_checkable
+class Source(Protocol):
+    name: str
+    rate_limit_seconds: float
+
+    def fetch_new(
+        self, since: datetime, until: datetime, categories: Sequence[str]
+    ) -> Iterator[Paper]:
+        """Papers first submitted between since and until, both with a time zone.
+
+        Unknown categories are ignored. A paper may be returned twice.
+        """
+        ...
+
+    def search(self, query: str, window: tuple[date, date], limit: int) -> Iterator[Paper]: ...
+
+
+def make_client(*, follow_redirects: bool = False) -> httpx2.Client:
+    """The one HTTP client for sources. Call it as base.make_client so tests can patch it."""
+    return httpx2.Client(
+        headers={"User-Agent": USER_AGENT},
+        limits=httpx2.Limits(max_connections=1),
+        timeout=httpx2.Timeout(60, connect=10),
+        follow_redirects=follow_redirects,
+    )
+
+
+def load_source(name: str) -> Source:
+    """A built-in source, or else the installed plugin of that name."""
+    if name in _BUILT_IN:  # first, so a plugin can't replace a built-in
+        found = [EntryPoint(name, _BUILT_IN[name], ENTRY_POINT_GROUP)]
+    else:
+        found = list(entry_points(group=ENTRY_POINT_GROUP, name=name))
+    if not found:
+        raise SourceError(f'There is no source called "{name}". Check sources in config.toml.')
+    if len(found) > 1:
+        raise SourceError(f'Two installed packages provide a source called "{name}".')
+    # Raise outside the except block: a plugin's exception must not stay attached.
+    try:
+        source = found[0].load()()
+        # Inside the try: reading a plugin's attributes runs its code.
+        if isinstance(source, Source) and source.name == name:
+            return source
+    except Exception as error:
+        problem = f"could not be loaded ({type(error).__name__})"
+    else:
+        problem = "does not follow the delta-radar source interface"
+    raise SourceError(f'The source "{name}" {problem}.')

@@ -13,6 +13,7 @@ from typing import Annotated, Literal, NamedTuple, get_args
 from urllib.parse import urlsplit
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -26,6 +27,31 @@ Provider = Literal["anthropic", "openai_compatible", "groq", "ollama", "gemini"]
 TaskName = Literal["rerank", "verify", "card", "expand", "briefing"]
 JsonMode = Literal["json_object", "json_schema"]
 ModelName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+_ARCHIVES_WITHOUT_DOT = frozenset(
+    ["gr-qc", "hep-ex", "hep-lat", "hep-ph", "hep-th", "math-ph", "nucl-ex", "nucl-th", "quant-ph"]
+)
+
+
+def is_category(text: str) -> bool:
+    """An arXiv category (https://arxiv.org/category_taxonomy), not a whole archive."""
+    dotted = re.fullmatch(r"[a-z]+(-[a-z]+)?\.[A-Za-z]{2,}(-[a-z]+)?", text)
+    return dotted is not None or text in _ARCHIVES_WITHOUT_DOT
+
+
+def _check_category(text: str) -> str:
+    if not is_category(text):
+        raise ValueError("use arXiv category names such as cs.LG, not a whole archive")
+    return text
+
+
+def _unique(items: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(items))
+
+
+Category = Annotated[str, AfterValidator(_check_category)]
+SourceName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,31}$")]
 
 
 class Mode(StrEnum):
@@ -183,6 +209,13 @@ class Config(BaseModel):
 
     mode: Mode = Mode.BASIC
     llm: LLMConfig | None = None
+    categories: Annotated[
+        tuple[Category, ...], AfterValidator(_unique), Field(min_length=1, max_length=30)
+    ] = ("cs.LG", "cs.CL", "cs.AI", "cs.CV", "cs.IR", "stat.ML")
+    sources: Annotated[tuple[SourceName, ...], AfterValidator(_unique), Field(min_length=1)] = (
+        "arxiv",
+    )
+    hf_daily: bool = True
 
     @model_validator(mode="after")
     def _key_mode_needs_llm(self) -> "Config":
