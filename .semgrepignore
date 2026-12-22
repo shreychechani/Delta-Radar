@@ -1,0 +1,4 @@
+:include .gitignore
+.claude/skills/
+tests/
+uv.lock

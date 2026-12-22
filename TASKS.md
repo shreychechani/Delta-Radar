@@ -3,11 +3,13 @@
 Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked (why)`
 
 ## Phase 0 — Foundations
-- [ ] Plan `docs/plans/phase-0.md` — todo
-- [ ] 0.1 Name check (PyPI package + `dradar` command clash; GitHub repo is `Delta-Radar`) — todo
-- [ ] 0.2 pyproject, tooling, pre-commit — todo
+- [x] Plan `docs/plans/phase-0.md` — approved
+- [x] 0.1 Names and housekeeping — done. PyPI: `delta-radar`, `deltaradar`, `dradar` free. Homebrew, Debian: no `dradar`. npm `dradar` installs `radar`, no clash. `delta-radar` not checked on Homebrew, Debian, npm.
+- [x] 0.2 pyproject, tooling, pre-commit — done (reviewer APPROVE; security gate green; github-actions Dependabot cooldown pulled forward from 0.3)
 - [ ] 0.3 CI + security workflows (SHA-pinned) — todo
-- [ ] 0.4 config (incl. `mode`), store, llm.py (incl. `gemini`), `dradar cost`, AI-credential grep test — todo
+- [ ] 0.4a `config.py` (incl. `mode`) — todo
+- [ ] 0.4b `store.py`, `dradar cost` — todo
+- [ ] 0.4c `llm.py` (incl. `gemini`), AI-credential tests — todo
 - [ ] 0.5 Prove the Claude Code guards (hooks) — todo
 
 ## Later phases

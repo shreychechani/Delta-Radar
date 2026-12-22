@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake canary values planted in tests. A real key never contains this marker."
+regexes = ['''DRADARCANARY''']

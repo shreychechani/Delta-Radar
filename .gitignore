@@ -27,5 +27,8 @@ SCHEDULE.local.md
 .idea/
 .vscode/
 
+# Local knowledge-graph output (holds absolute paths)
+graphify-out/
+
 # Personal reference material (not part of the repo)
 /Delta Radar overview.pdf
