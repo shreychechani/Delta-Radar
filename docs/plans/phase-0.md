@@ -160,8 +160,8 @@ All models: `ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)`
 
 Validation, each with a test:
 - `mode = "key"` without `[llm]` → error. A provider without default models needs `models.default` or all five tasks.
-- `api_key_env` must match `^[A-Z][A-Z0-9_]*$` (catches a pasted key) and must not end in `_AUTH_TOKEN` or `_OAUTH_TOKEN` (rule 7: those are login tokens, not API keys).
-- `base_url` must be `https`, or `http` on a loopback host, or any `http` for `ollama`. A URL with a user name or password is refused.
+- `api_key_env` must match `^[A-Z][A-Z0-9_]*$` (catches a pasted key) and must not contain `OAUTH` or match `(^|_)(AUTH|ACCESS|REFRESH|SESSION|IDENTITY)_TOKEN` (rule 7: those are login tokens, not API keys). Other `_TOKEN` names, such as `HF_TOKEN`, are allowed.
+- `base_url` must be `https`, or `http` on a loopback host, or any `http` for `ollama`. A URL with a user name or password, whitespace, a control character, a query or a fragment is refused.
 - Unknown key, bad TOML and bad value → `ConfigError` naming the file and field. A test pastes a fake key into `api_key_env` and asserts it appears nowhere in the message.
 
 Later phases add their own fields when they use them: categories (1), profiles and `.delta/profile.yaml` (2), cadence (3), email (5).
