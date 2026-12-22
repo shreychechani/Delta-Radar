@@ -61,7 +61,7 @@ Agent mode: delta-radar makes no model calls; the host app's provider receives w
 The embedding model is downloaded once from its pinned source (`embed.py`) and cached; no user data is sent. The test runs the full pipeline on `tests/fixtures/sample_repo` with a recording transport and asserts every outgoing request body matches the allowlist (and contains none of a list of canary strings planted in the fixture code).
 
 ## 4. Configuration
-- `~/.config/delta/config.toml`: `mode` (`key` | `agent` | `basic`), provider (`anthropic` | `openai_compatible` | `groq` | `ollama` | `gemini`), base URL, API-key **env var name** (never the key), models per task (`rerank`, `verify`, `card`, `expand`, `briefing`), arXiv categories, cadence (`daily` | `weekly` + weekday), email settings (env var names), registered profiles.
+- `~/.config/delta/config.toml`: `mode` (`key` | `agent` | `basic`), provider (`anthropic` | `openai_compatible` | `groq` | `ollama` | `gemini`), base URL, API-key **env var name** (never the key), models per task (`rerank`, `verify`, `card`, `expand`, `briefing`), arXiv `categories` (1 to 30 names such as `cs.LG`, never a whole archive; default `cs.LG`, `cs.CL`, `cs.AI`, `cs.CV`, `cs.IR`, `stat.ML`), `sources` (default `["arxiv"]`; a plugin runs only if named here), `hf_daily` (Hugging Face Daily Papers signal, default `true`), cadence (`daily` | `weekly` + weekday), email settings (env var names), registered profiles.
 - `.delta/profile.yaml` per project: name, techniques + weights, notes, notes_files, seeds (arXiv IDs or BibTeX path), trusted authors/venues, threshold override, max picks.
 - Defaults: small model for rerank/verify/expand (e.g. Claude Haiku), stronger model only for card text and the briefing; a documented `ollama` preset.
 - `gemini` preset (key mode): the OpenAI-compatible endpoint `https://generativelanguage.googleapis.com/v1beta/openai/` through the existing `openai` SDK, key env var name `GEMINI_API_KEY`. Google documents this endpoint as beta (https://aistudio.google.com/docs/openai); free-tier terms: https://aistudio.google.com/docs/terms.
@@ -114,12 +114,14 @@ Dev: `pytest`, `pytest-cov`, `hypothesis`, `ruff`, `pyright`, `pre-commit`, `pip
 HTTP is `httpx2`, the library both model SDKs run on; tests mock it with `httpx2.MockTransport` (`respx` only patches `httpx`, so SDK traffic would slip past it). Check each one's licence, maintenance and current version with `supply-chain-risk-auditor` before adding. No new dependency for the run modes: Gemini uses the existing `openai` SDK through its OpenAI-compatible endpoint.
 
 ## 8. Source plugin protocol
+In `sources/base.py`, with the `Paper` and `PaperSignal` models.
 ```python
 class Source(Protocol):
     name: str
-    def fetch_new(self, since: datetime, categories: list[str]) -> Iterable[Paper]: ...
-    def search(self, query: str, window: tuple[date, date], limit: int) -> Iterable[Paper]: ...
-    def full_text(self, paper_id: str) -> FullText | None: ...   # cached locally, personal use only
     rate_limit_seconds: float                                    # arXiv: 3.0
+    def fetch_new(self, since: datetime, until: datetime, categories: Sequence[str]) -> Iterator[Paper]: ...
+    def search(self, query: str, window: tuple[date, date], limit: int) -> Iterator[Paper]: ...
 ```
-Sources register via an entry point group `delta_radar.sources` so third parties can ship one as a separate package.
+`fetch_new` returns papers first submitted between `since` and `until` (both with a time zone); it ignores categories it doesn't know and may return a paper twice (the store removes duplicates). `full_text(paper_id) -> FullText | None` (cached locally, personal use only) joins the protocol in task 4.1.
+
+Third parties can ship a source as a separate package, registered in the entry point group `delta_radar.sources`. It is loaded only if `sources` in config.toml names it, and a built-in name always wins.
