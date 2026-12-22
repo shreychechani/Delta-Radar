@@ -5,6 +5,7 @@ import types
 import unicodedata
 from datetime import UTC, datetime
 from importlib.metadata import EntryPoint
+from typing import Any
 
 import httpx2
 import pytest
@@ -300,3 +301,19 @@ def test_source_with_another_name(plugins):
     assert message_for("other") == (
         'The source "other" does not follow the delta-radar source interface.'
     )
+
+
+def test_version_and_upvotes_are_bounded_so_they_fit_the_database():
+    fields: dict[str, Any] = {
+        "id": "2603.00001",
+        "source": "arxiv",
+        "title": "T",
+        "abstract": "A",
+        "published": datetime(2026, 1, 1, tzinfo=UTC),
+    }
+    assert Paper(**fields, version=2**31).version == 2**31
+    assert PaperSignal(paper_id="2603.00001", upvotes=2**31).upvotes == 2**31
+    with pytest.raises(ValidationError):
+        Paper(**fields, version=2**31 + 1)
+    with pytest.raises(ValidationError):
+        PaperSignal(paper_id="2603.00001", upvotes=2**31 + 1)
