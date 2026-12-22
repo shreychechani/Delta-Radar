@@ -9,7 +9,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] 0.3 CI + security workflows (SHA-pinned) — done (PR #3 green: https://github.com/shreychechani/Delta-Radar/actions/runs/50992217182, https://github.com/shreychechani/Delta-Radar/actions/runs/50992217210). After merge Shrey requires `ci-ok`, `security-ok` and CodeQL code scanning results on `main`.
 - [x] 0.4a `config.py` (incl. `mode`) — done (reviewer APPROVE; security gate green)
 - [x] 0.4b `store.py`, `dradar cost` — done (reviewer APPROVE, findings fixed; security gate green). pytest reads `src/` directly because macOS can hide the editable `.pth`.
-- [ ] 0.4c `llm.py` (incl. `gemini`), AI-credential tests — todo
+- [x] 0.4c `llm.py` (incl. `gemini`), AI-credential tests — done (reviewer APPROVE; security gate green). Follow-ups: refuse `OPENAI_ADMIN_KEY` as `api_key_env`; clearer Ollama error messages; Gemini `json_schema` shape not tried against a live server.
 - [ ] 0.5 Prove the Claude Code guards (hooks) — todo
 
 ## Later phases

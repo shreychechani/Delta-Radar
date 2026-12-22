@@ -78,11 +78,16 @@ def test_openai_compatible_preset():
     llm = LLMConfig(
         provider="openai_compatible", base_url="https://x.example/v1", models={"default": "m"}
     )
-    assert (llm.url, llm.key_env, llm.json_mode) == (
-        "https://x.example/v1",
-        "OPENAI_API_KEY",
-        "json_object",
+    assert (llm.url, llm.key_env, llm.json_mode) == ("https://x.example/v1", None, "json_object")
+
+
+def test_openai_key_is_the_default_only_for_openai():
+    llm = LLMConfig(
+        provider="openai_compatible",
+        base_url="https://api.openai.com/v1",
+        models={"default": "m"},
     )
+    assert llm.key_env == "OPENAI_API_KEY"
 
 
 def test_openai_compatible_needs_base_url(tmp_path):

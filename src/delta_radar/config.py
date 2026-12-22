@@ -75,7 +75,7 @@ _PRESETS: dict[Provider, _Preset] = {
 _MODEL = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
 
-def _is_loopback(host: str) -> bool:
+def is_loopback(host: str) -> bool:
     if host == "localhost":
         return True
     try:
@@ -101,7 +101,7 @@ def _check_base_url(url: str, provider: Provider) -> None:
     host = parts.hostname
     if host and parts.scheme == "https":
         return
-    if host and parts.scheme == "http" and (provider == "ollama" or _is_loopback(host)):
+    if host and parts.scheme == "http" and (provider == "ollama" or is_loopback(host)):
         return
     raise ValueError("base_url must use https (http is allowed for this machine and for ollama)")
 
@@ -156,6 +156,14 @@ class LLMConfig(BaseModel):
 
     @property
     def key_env(self) -> str | None:
+        """The variable that holds the key, or None when no variable may be read."""
+        # OpenAI's key goes to OpenAI and nowhere else.
+        if (
+            self.api_key_env is None
+            and self.provider == "openai_compatible"
+            and urlsplit(self.url).hostname != "api.openai.com"
+        ):
+            return None
         return self.api_key_env or _PRESETS[self.provider].key_env
 
     @property

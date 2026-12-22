@@ -53,6 +53,7 @@ delta-radar/
 |---|---|
 | arXiv, Hugging Face, Semantic Scholar | category names, search queries generated from the user's idea text or profile terms (in agent mode written by the host model, validated and left unchanged by `redact.py`), paper IDs |
 | The user's chosen LLM provider (key mode) | profile technique terms, the user's own notes/focus text, seed paper titles, trusted author/venue names the user chose, the idea text, the redacted question, paper text |
+| The same provider (added by the model SDKs) | client metadata headers (`User-Agent`, `X-Stainless-*`: OS, CPU architecture, runtime and SDK versions, timeout, retry count); no user or project data |
 | The MCP host app's provider (via the tool results of any of the 16 tools, in any mode; in agent mode this is how the host model does the thinking) | what the host model reads through tool results: capped paper text, technique terms, the user's own notes/focus text (including the notes files they listed in the profile, as in key mode), seed paper titles. delta-radar itself makes no model call in agent mode. No file paths, no profile name, no other file contents |
 | User's email provider (optional; key and basic modes) | the rendered digest |
 Never: file contents, file paths or names, function/class names, repo name, the profile name (it may be a repo name), git remote, environment variables, any AI app's credentials or session tokens.
@@ -108,9 +109,9 @@ The exact JSON for each submit tool is in PROMPTS.md. Rules for every agent-mode
 - Every call answers in < 45 s (Codex's default tool timeout is 60 s). `tests/test_no_leak.py` records every tool result.
 
 ## 7. Dependencies (approved list; anything else → ask Shrey)
-Runtime: `typer`, `rich`, `pydantic`, `pydantic-settings`, `httpx`, `feedparser`, `fastembed`, `numpy`, `rapidfuzz`, `pysbd`, `pymupdf`, `selectolax` (HTML parsing), `jinja2` (HTML/email templates, autoescape on), `rank-bm25` (baseline), `bibtexparser`, `keyring`, `mcp` (official SDK), `anthropic`, `openai` (for OpenAI-compatible providers incl. Groq/Ollama), `tenacity`.
-Dev: `pytest`, `pytest-cov`, `hypothesis`, `respx` (mock httpx), `ruff`, `pyright`, `pre-commit`, `pip-audit`, `playwright` (HTML screenshot checks only).
-Check each one's licence, maintenance and current version with `supply-chain-risk-auditor` before adding. No new dependency for the run modes: Gemini uses the existing `openai` SDK through its OpenAI-compatible endpoint.
+Runtime: `typer`, `rich`, `pydantic`, `pydantic-settings`, `httpx2`, `feedparser`, `fastembed`, `numpy`, `rapidfuzz`, `pysbd`, `pymupdf`, `selectolax` (HTML parsing), `jinja2` (HTML/email templates, autoescape on), `rank-bm25` (baseline), `bibtexparser`, `keyring`, `mcp` (official SDK), `anthropic`, `openai` (for OpenAI-compatible providers incl. Groq/Ollama), `tenacity`.
+Dev: `pytest`, `pytest-cov`, `hypothesis`, `ruff`, `pyright`, `pre-commit`, `pip-audit`, `playwright` (HTML screenshot checks only).
+HTTP is `httpx2`, the library both model SDKs run on; tests mock it with `httpx2.MockTransport` (`respx` only patches `httpx`, so SDK traffic would slip past it). Check each one's licence, maintenance and current version with `supply-chain-risk-auditor` before adding. No new dependency for the run modes: Gemini uses the existing `openai` SDK through its OpenAI-compatible endpoint.
 
 ## 8. Source plugin protocol
 ```python

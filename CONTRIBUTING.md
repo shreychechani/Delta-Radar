@@ -12,7 +12,7 @@ uv run pytest -q
 uv run ruff check . && uv run ruff format . && uv run pyright
 ```
 - Tests first; property tests for parsers and normalisers.
-- No network in unit tests (mock with `respx`); mark live tests `@pytest.mark.network`.
+- No network in unit tests (mock with `httpx2.MockTransport`); mark live tests `@pytest.mark.network`.
 - Keep the privacy rule: code and file paths never leave the user's machine (`tests/test_no_leak.py`).
 - Be kind to arXiv: one request every 3 seconds.
 
