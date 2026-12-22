@@ -376,7 +376,7 @@ No new skill, plugin or MCP server is needed.
 Ranking, profiles, technique matching, `dradar radar`, full text and PDFs, Semantic Scholar, bioRxiv, alphaXiv, RSS, OAI-PMH, looking up papers by ID (2.3 adds it for seed papers), deleting old papers, schedules, and any model call.
 
 **Notes for later phases**
-- 3.1: the store has `hf_upvotes` and `code_url` for the boosts.
+- 3.1: the store has `hf_upvotes` and `code_url` for the boosts. First fix the gap: Hugging Face signals for papers not yet stored are dropped, and settled days are never asked again (for example after adding a category), so a missing vote would wrongly rank a paper lower.
 - 4.1: a new version of a paper leaves its old `sentences` rows in place, because claims point to them. Decide there how sentences and cards follow a new version.
 - 4.1: do not build a file path directly from `paper_id`; it may hold `/` and `..`.
 - 6.1: a daily run makes about 8 arXiv requests, too slow for the 45-second limit of an agent tool. That tool should ask the user to run `dradar fetch` first (BUILD_PLAN 6.1, open item b).

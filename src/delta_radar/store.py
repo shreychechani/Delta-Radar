@@ -245,10 +245,17 @@ class Store:
             " WHERE source = ? AND day >= ?",
             (source, since.isoformat()),
         )
-        return {
-            (category, date.fromisoformat(day)): FetchedDay(papers, datetime.fromisoformat(at))
-            for category, day, papers, at in rows
-        }
+        # Raise outside the except block, as elsewhere: the error holds text from the file.
+        try:
+            found = {
+                (category, date.fromisoformat(day)): FetchedDay(papers, datetime.fromisoformat(at))
+                for category, day, papers, at in rows
+            }
+        except (TypeError, ValueError):
+            found = None
+        if found is None or any(last.fetched_at.utcoffset() is None for last in found.values()):
+            raise StoreError(f"The database at {self._path} holds a damaged fetch record.")
+        return found
 
     def count_papers(self, since: datetime) -> int:
         """Papers published at or after since."""

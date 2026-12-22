@@ -12,6 +12,7 @@ delta-radar/
 ├─ docs/               PRD, DECISION, ARCHITECTURE, BUILD_PLAN, EVAL, PROMPTS, DESIGN, SECURITY_PLAN, COMMUNITY, SKILLS, changes/ (change requests), plans/
 ├─ src/delta_radar/
 │   ├─ cli.py             typer app `dradar`: init, doctor, profile, fetch, radar, search, sets, set, history, find, paper, open, ask, useful, skip, cost, skill (prints the agent skill), mcp [--eval], eval (run | label | report)
+│   ├─ ingest.py          one refresh: fetch the days that need it, Hugging Face signals, embed new abstracts (`dradar fetch`; `radar` calls it)
 │   ├─ config.py          ~/.config/delta/config.toml + .delta/profile.yaml (pydantic models)
 │   ├─ store.py           SQLite at ~/.cache/delta/delta.db (schema §5), migrations by version number
 │   ├─ llm.py             the ONLY model client (key mode): providers (anthropic, openai_compatible, groq, ollama, gemini via its OpenAI-compatible endpoint), per-task models, retries, JSON mode, usage log; also the local Ollama probe
@@ -36,13 +37,15 @@ delta-radar/
 ```
 
 ## 2. Flows
-**Radar:** sources.fetch_new(since last run) → store → embed new abstracts → match.candidates (overlap·IDF + cosine(profile, abstract) + max cosine(seed papers) + boosts) → top ~20 → match.rerank (LLM, JSON {score 0–2, why}) → threshold, max 3 → cards for picks (full text via `source.full_text`) → history → deliver (terminal, Markdown, HTML, optional email + weekly briefing).
+**Fetch** (`ingest.refresh`): for each UTC day in the window, newest first, sources.fetch_new(day) → store. A day is asked for again until it was fetched 7 days after it ended with at least one paper, and at most once in 12 hours, so that late announcements are not lost. Then Hugging Face signals, then embed the papers that have no vector.
+
+**Radar:** fetch (above) → match.candidates (overlap·IDF + cosine(profile, abstract) + max cosine(seed papers) + boosts) → top ~20 → match.rerank (LLM, JSON {score 0–2, why}) → threshold, max 3 → cards for picks (full text via `source.full_text`) → history → deliver (terminal, Markdown, HTML, optional email + weekly briefing).
 
 **Search:** idea text → search.expand (LLM → 3–6 queries; from the idea text only) → sources.search(query, window) (arXiv API; Semantic Scholar optional) → de-dupe → candidates → rerank (top ~60 → keep N) → search.themes (LLM groups into 3–5 themes) → cards (lazy: generated when opened, or `--cards`) → saved set → deliver.
 
 **Ask:** question → redact → profile terms for `--file` (local scan only) → search recent cache (+ arXiv search) → rerank → cards.
 
-**Basic-mode radar:** sources.fetch_new → store → embed → match.candidates → threshold on the local score, max 3 → deliver, headed "matched locally, not AI-ranked (basic mode)". No rerank, no cards, no briefing. **Basic-mode search:** idea text → queries built locally from the idea words (no model) → sources.search → de-dupe → candidates → ranked list (no themes) → saved set → deliver.
+**Basic-mode radar:** fetch → match.candidates → threshold on the local score, max 3 → deliver, headed "matched locally, not AI-ranked (basic mode)". No rerank, no cards, no briefing. **Basic-mode search:** idea text → queries built locally from the idea words (no model) → sources.search → de-dupe → candidates → ranked list (no themes) → saved set → deliver.
 
 **Agent-mode radar:** `delta_radar_start` → shortlist (no LLM; a `runs` row that expires after 2 hours; candidates in batches of ≤ 20) → host reranks (PROMPTS §3) → `delta_submit_ranking` → delta-radar applies the threshold and max 3 itself and writes `shown` rows with `ranked_by = agent` → for each pick `delta_paper_sentences` (capped; method and results sentences first) → host writes the card (PROMPTS §1) → `delta_submit_card` → quote checks run locally → returns `pending_entailment` pairs → host answers (PROMPTS §2B) → `delta_submit_verdicts` → only `supports` claims are stored (`verified_by = agent`) → `delta_render` (Markdown or HTML). **Agent-mode search:** `delta_search_start(queries=…)` with host-written, validated queries → shortlist → `delta_submit_ranking` → `delta_submit_themes` → cards as above. **Agent-mode briefing:** `delta_submit_briefing`, validated on the enforceable parts only: no arXiv IDs outside the picks, no URLs, length caps. **Agent-mode Ask:** the skill runs the search loop with `window_years=1`, `max_papers=5` and no themes; there is no extra tool. Every agent tool call answers in < 45 s (Codex's default tool timeout is 60 s).
 
@@ -51,7 +54,8 @@ delta-radar/
 ## 3. What leaves the machine (allowlist, enforced by `tests/test_no_leak.py`)
 | Destination | Allowed fields |
 |---|---|
-| arXiv, Hugging Face, Semantic Scholar | category names, search queries generated from the user's idea text or profile terms (in agent mode written by the host model, validated and left unchanged by `redact.py`), paper IDs |
+| arXiv, Hugging Face, Semantic Scholar | category names, search queries generated from the user's idea text or profile terms (in agent mode written by the host model, validated and left unchanged by `redact.py`), paper IDs, dates and page numbers |
+| Hugging Face (model download, once) | the fixed, pinned addresses of the model files; nothing else |
 | The user's chosen LLM provider (key mode) | profile technique terms, the user's own notes/focus text, seed paper titles, trusted author/venue names the user chose, the idea text, the redacted question, paper text |
 | The same provider (added by the model SDKs) | client metadata headers (`User-Agent`, `X-Stainless-*`: OS, CPU architecture, runtime and SDK versions, timeout, retry count); no user or project data |
 | The MCP host app's provider (via the tool results of any of the 16 tools, in any mode; in agent mode this is how the host model does the thinking) | what the host model reads through tool results: capped paper text, technique terms, the user's own notes/focus text (including the notes files they listed in the profile, as in key mode), seed paper titles. delta-radar itself makes no model call in agent mode. No file paths, no profile name, no other file contents |

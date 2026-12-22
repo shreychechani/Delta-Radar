@@ -14,7 +14,7 @@ Order: Phase 0 → Phase 1 → Phase 2 → Phase 3 → Phase 4 → **Gate A** (k
 
 ## Phase 1 — Papers in
 - 1.1 `sources/base.py` protocol + registry (entry points).
-- 1.2 `sources/arxiv.py`: fetch_new (API/RSS), search (API), polite rate limiter (3 s, one connection), version de-dup, retries.
+- 1.2 `sources/arxiv.py`: fetch_new (API), search (API), polite rate limiter (3 s, one connection), version de-dup, retries.
 - 1.3 `sources/hf_daily.py` (optional signal) + code-link detection.
 - 1.4 `embed.py` (pinned model, downloaded once, cached); backfill command `dradar fetch --days 30`.
 - Accept: 30-day backfill works; re-run is a no-op; tests use recorded fixtures, no live network.
