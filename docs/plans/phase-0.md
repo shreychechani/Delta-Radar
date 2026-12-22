@@ -156,7 +156,7 @@ All models: `ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)`
 | `groq` | `https://api.groq.com/openai/v1` | `GROQ_API_KEY` | `json_object` | none |
 | `gemini` | `https://generativelanguage.googleapis.com/v1beta/openai/` | `GEMINI_API_KEY` | `json_schema` | none |
 | `ollama` | `http://localhost:11434/v1` | none | `json_object` | none |
-| `openai_compatible` | must be set | `OPENAI_API_KEY` | `json_object` | none |
+| `openai_compatible` | must be set | `OPENAI_API_KEY`, only when the URL host is exactly `api.openai.com`; otherwise none | `json_object` | none |
 
 Validation, each with a test:
 - `mode = "key"` without `[llm]` → error. A provider without default models needs `models.default` or all five tasks.
@@ -256,7 +256,7 @@ def ollama_models(http_client: httpx2.Client | None = None) -> list[str] | None:
 3. Invalid → one more call: the same system prompt, and the user text plus `\n\nYour previous answer was not valid: <field: message; …, max 500 chars>. Answer again with corrected JSON only.` Never replay the assistant turn. Invalid again → `ModelOutputError`.
 4. Refused or cut off by the token limit → `ModelOutputError`, no retry.
 
-**Client setup (both SDKs):** import the SDK inside the builder function, so `dradar --version` stays fast. Always pass `api_key` and `base_url`; `timeout=120.0`, `max_retries=3` (the SDK retries; write no retry loop). Never build a client without a key: a zero-argument `Anthropic()` would fall back to login tokens and saved profiles. A missing or empty key env var → `MissingKeyError("Set <NAME> in your shell. delta-radar reads it when it runs and never stores it.")`. For Ollama, and for a loopback `openai_compatible` server with no key set, pass `"not-needed"`.
+**Client setup (both SDKs):** import the SDK inside the builder function, so `dradar --version` stays fast. Always pass `api_key` and `base_url`; `timeout=120.0`, `max_retries=3` (the SDK retries; write no retry loop). Never build a client without a key: a zero-argument `Anthropic()` would fall back to login tokens and saved profiles. A missing or empty key env var → `MissingKeyError("Set <NAME> in your shell. delta-radar reads it when it runs and never stores it.")`. For Ollama, and for a loopback `openai_compatible` server without `api_key_env`, pass `"not-needed"`. Any other `openai_compatible` host than `api.openai.com` needs `api_key_env` (`MissingKeyError` asks for it), so OpenAI's key is never sent elsewhere; a named variable is always used. A key starting with `sk-ant-oat` or `sk-ant-ort` is a Claude login token and is refused for every provider. The clients never follow redirects (`DefaultHttpxClient(follow_redirects=False)`): a redirect would send the prompt to another host.
 
 Even with an explicit key, the SDKs still read some variables. While constructing the client, remove exactly these from `os.environ` and restore them in `finally`: `ANTHROPIC_CUSTOM_HEADERS`, `OPENAI_CUSTOM_HEADERS`, `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID`, `OPENAI_ADMIN_KEY`. (Read from the current `_client.py` of anthropic-sdk-python and `lib/_client_auth.py` of openai-python.)
 
