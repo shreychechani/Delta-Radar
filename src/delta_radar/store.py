@@ -5,12 +5,17 @@ Lists are JSON text. A StoreError message holds the database path: never return 
 from an MCP tool.
 """
 
+import json
 import sqlite3
-from datetime import UTC, datetime
+from collections.abc import Iterable, Iterator, Sequence
+from contextlib import contextmanager
+from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Self
+from typing import NamedTuple, Self
 
 from pydantic import BaseModel
+
+from delta_radar.sources.base import Paper, PaperSignal
 
 # Index 0 is version 1. One SQL statement per string. Never edit a released version: add one.
 MIGRATIONS: tuple[tuple[str, ...], ...] = (
@@ -60,7 +65,19 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
           out_tokens INTEGER NOT NULL, cost_usd REAL, run_id TEXT)""",
         "CREATE INDEX usage_by_time ON usage (at)",
     ),
+    (
+        """CREATE TABLE fetched_days (source TEXT NOT NULL, category TEXT NOT NULL,
+          day TEXT NOT NULL, papers INTEGER NOT NULL, fetched_at TEXT NOT NULL,
+          PRIMARY KEY (source, category, day))""",
+        # NULL: never seen on Hugging Face Daily Papers.
+        "ALTER TABLE papers ADD COLUMN hf_upvotes INTEGER",
+        "CREATE INDEX papers_by_published ON papers (published)",
+    ),
 )
+
+# A paper has no vector from this model yet.
+_NOT_EMBEDDED = """NOT EXISTS (SELECT 1 FROM embeddings
+  WHERE embeddings.paper_id = papers.id AND embeddings.model = ?)"""
 
 
 class StoreError(Exception):
@@ -77,6 +94,23 @@ class UsageRow(BaseModel):
     cost_usd: float
     """Sum of the priced calls."""
     unpriced_calls: int
+
+
+class SaveCounts(NamedTuple):
+    new: int = 0
+    updated: int = 0
+
+
+class FetchedDay(NamedTuple):
+    papers: int
+    fetched_at: datetime
+
+
+class PaperText(NamedTuple):
+    paper_id: str
+    version: int
+    title: str
+    abstract: str
 
 
 def default_db_path() -> Path:
@@ -170,5 +204,153 @@ class Store:
             raise StoreError(f"Can't read the database at {self._path}: {error}") from error
         return [UsageRow(**dict(zip(UsageRow.model_fields, row, strict=True))) for row in rows]
 
+    def save_papers(self, papers: Iterable[Paper], *, at: datetime) -> SaveCounts:
+        papers = list(papers)  # first: a source may be on the network while we'd hold the lock
+        with self._transaction():
+            return self._upsert(papers, at)
+
+    def save_day(
+        self,
+        papers: Sequence[Paper],
+        *,
+        source: str,
+        day: date,
+        categories: Sequence[str],
+        at: datetime,
+    ) -> SaveCounts:
+        """Save one request's papers and mark its day as fetched, both or neither."""
+        count = len({paper.id for paper in papers})
+        with self._transaction():
+            counts = self._upsert(papers, at)
+            for category in categories:
+                self._mark_fetched(source, category, day, count, at)
+        return counts
+
+    def save_signals(
+        self, signals: Sequence[PaperSignal], *, source: str, day: date, at: datetime
+    ) -> None:
+        """Add votes and code links to stored papers. Unknown papers are ignored."""
+        with self._transaction():
+            self._db.executemany(
+                "UPDATE papers SET hf_upvotes = ?, code_url = COALESCE(code_url, ?) WHERE id = ?",
+                [(signal.upvotes, signal.code_url, signal.paper_id) for signal in signals],
+            )
+            count = len({signal.paper_id for signal in signals})
+            self._mark_fetched(source, "*", day, count, at)
+
+    def fetched_days(self, source: str, since: date) -> dict[tuple[str, date], FetchedDay]:
+        """What was fetched for that day and later, keyed by (category, day)."""
+        rows = self._query(
+            "SELECT category, day, papers, fetched_at FROM fetched_days"
+            " WHERE source = ? AND day >= ?",
+            (source, since.isoformat()),
+        )
+        return {
+            (category, date.fromisoformat(day)): FetchedDay(papers, datetime.fromisoformat(at))
+            for category, day, papers, at in rows
+        }
+
+    def count_papers(self, since: datetime) -> int:
+        """Papers published at or after since."""
+        sql = "SELECT COUNT(*) FROM papers WHERE published >= ?"
+        return self._query(sql, (_timestamp(since),))[0][0]
+
+    def count_to_embed(self, model: str) -> int:
+        sql = f"SELECT COUNT(*) FROM papers WHERE {_NOT_EMBEDDED}"  # noqa: S608 (constant)
+        return self._query(sql, (model,))[0][0]
+
+    def papers_to_embed(self, model: str, limit: int) -> list[PaperText]:
+        """Papers without a vector from model, newest published first."""
+        rows = self._query(
+            f"SELECT id, version, title, abstract FROM papers WHERE {_NOT_EMBEDDED}"  # noqa: S608 (constant)
+            " ORDER BY published DESC, id DESC LIMIT ?",
+            (model, limit),
+        )
+        return [PaperText(*row) for row in rows]
+
+    def save_embeddings(self, model: str, rows: Sequence[tuple[PaperText, bytes]]) -> None:
+        """Store vectors, skipping papers whose version, title or abstract changed meanwhile."""
+        with self._transaction():
+            self._db.executemany(
+                "INSERT OR REPLACE INTO embeddings (paper_id, model, vector)"
+                " SELECT id, ?, ? FROM papers"
+                " WHERE id = ? AND version = ? AND title = ? AND abstract = ?",
+                [(model, vector, *text) for text, vector in rows],
+            )
+
     def close(self) -> None:
         self._db.close()
+
+    @contextmanager
+    def _transaction(self) -> Iterator[None]:
+        """All writes inside happen, or none. Takes the write lock at the start."""
+        try:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                yield
+                self._db.execute("COMMIT")
+            except BaseException:
+                if self._db.in_transaction:
+                    self._db.execute("ROLLBACK")
+                raise
+        except sqlite3.Error as error:
+            raise StoreError(f"Can't write to the database at {self._path}: {error}") from error
+
+    def _query(self, sql: str, parameters: tuple[object, ...]) -> list[tuple]:
+        try:
+            return self._db.execute(sql, parameters).fetchall()
+        except sqlite3.Error as error:
+            raise StoreError(f"Can't read the database at {self._path}: {error}") from error
+
+    def _upsert(self, papers: Iterable[Paper], at: datetime) -> SaveCounts:
+        """Insert or update inside the caller's transaction. An older version is ignored."""
+        new = updated = 0
+        for paper in papers:
+            stored = self._db.execute(
+                "SELECT version, source, title, abstract, authors, categories, published,"
+                " code_url FROM papers WHERE id = ?",
+                (paper.id,),
+            ).fetchone()
+            if stored is not None and paper.version < stored[0]:
+                continue
+            code_url = paper.code_url or (stored[-1] if stored else None)
+            incoming = (
+                paper.version,
+                paper.source,
+                paper.title,
+                paper.abstract,
+                json.dumps(paper.authors, ensure_ascii=False),
+                json.dumps(paper.categories, ensure_ascii=False),
+                _timestamp(paper.published),
+                code_url,
+            )
+            if stored == incoming:
+                continue
+            if stored is None:
+                self._db.execute(
+                    "INSERT INTO papers (version, source, title, abstract, authors, categories,"
+                    " published, code_url, fetched_at, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (*incoming, _timestamp(at), paper.id),
+                )
+                new += 1
+                continue
+            # UPDATE, not REPLACE: a replaced row would take its cards and claims with it.
+            self._db.execute(
+                "UPDATE papers SET version = ?, source = ?, title = ?, abstract = ?,"
+                " authors = ?, categories = ?, published = ?, code_url = ?, fetched_at = ?"
+                " WHERE id = ?",
+                (*incoming, _timestamp(at), paper.id),
+            )
+            if stored[2:4] != (paper.title, paper.abstract):
+                self._db.execute("DELETE FROM embeddings WHERE paper_id = ?", (paper.id,))
+            updated += 1
+        return SaveCounts(new, updated)
+
+    def _mark_fetched(
+        self, source: str, category: str, day: date, papers: int, at: datetime
+    ) -> None:
+        self._db.execute(
+            "INSERT OR REPLACE INTO fetched_days (source, category, day, papers, fetched_at)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (source, category, day.isoformat(), papers, _timestamp(at)),
+        )
