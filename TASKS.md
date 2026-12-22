@@ -21,7 +21,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] 1.3 `sources/hf_daily.py` and code-link detection — done (reviewer APPROVE; security gate green)
 - [x] 1.4a `store.py`: migration 2, saving papers, fetched days, vectors — done (reviewer finding fixed; security gate green)
 - [x] 1.4b `embed.py`: pinned model, checked download, no telemetry — done (reviewer APPROVE; security gate green with one accepted pillow advisory, GHSA-rr9w-vmjp-9cg9: see SECURITY_PLAN.md)
-- [ ] 1.4c `ingest.py`, `dradar fetch`, first part of `tests/test_no_leak.py` — planned
+- [x] 1.4c `ingest.py`, `dradar fetch`, first part of `tests/test_no_leak.py` — done (reviewer finding fixed; security gate green). Real 30-day run: 16,396 papers, 33 arXiv and 36 Hugging Face requests (model download included), preparing 37 papers/s (7 days ≈ 105 s, limit 180 s), re-run sent no requests. Open: clock set ahead can settle a day early (architect).
 
 ## Later phases
 See `docs/BUILD_PLAN.md`. The architect adds each phase's tasks here when its plan is approved.

@@ -67,7 +67,7 @@ A profile can be built from any mix of:
 Stored in `.delta/profile.yaml` (per project) and editable by hand; edits win. `dradar profile` shows it. Several profiles allowed (`dradar radar --all`).
 
 ### 5.2 Sources
-- **arXiv** (any categories; defaults cs.LG, cs.CL, cs.AI, cs.CV, cs.IR, stat.ML; q-bio etc. allowed) via the official API/RSS. Max 1 request / 3 s, one connection. Local SQLite cache, version de-duplication.
+- **arXiv** (any categories; defaults cs.LG, cs.CL, cs.AI, cs.CV, cs.IR, stat.ML; q-bio etc. allowed) via the official API. Max 1 request / 3 s, one connection. Local SQLite cache, version de-duplication.
 - Optional signals: Hugging Face Daily Papers, code-link present.
 - A small **source plugin interface** (`fetch_new(since)`, `search(query, window)`, `full_text(id)`) so others can add sources. **bioRxiv/medRxiv** is the first planned community source (v1.1; a commenter with a bio pipeline offered to help).
 
