@@ -119,10 +119,10 @@ class RateLimiter:
     def back_off(self, seconds: float) -> None: ...   # only inside a slot: a longer pause after this one
 ```
 `slot()`:
-1. Make the folder (0o700) and the file (0o600) as `Store` does. Open a new connection each time: `timeout=patience`, `isolation_level=None`.
-2. `BEGIN EXCLUSIVE`; `CREATE TABLE IF NOT EXISTS slot (id INTEGER PRIMARY KEY CHECK (id = 1), next_at REAL NOT NULL)`; read `next_at`.
+1. Make the folder (0o700) and the file (0o600) as `Store` does. Open a new connection each time: `timeout=min(0.5, patience)`, `isolation_level=None`.
+2. `BEGIN EXCLUSIVE`, retried on `SQLITE_BUSY` until a `time.monotonic()` deadline of `patience`, so that Ctrl-C works while queued; `CREATE TABLE IF NOT EXISTS slot (id INTEGER PRIMARY KEY CHECK (id = 1), next_at REAL NOT NULL)`; read `next_at`.
 3. Sleep once for `min(max(next_at - now, 0), 120)` seconds. The cap stops a changed clock from blocking for hours.
-4. Yield. In `finally`: store `next_at = now + max(seconds, back_off seconds)`, `COMMIT`, close. The 3 seconds count from the **end** of the request.
+4. Yield. In `finally`: store `next_at = now + max(seconds, back_off seconds)`, `COMMIT`, close. The 3 seconds count from the **end** of the request. The time is written after the request, so a process killed mid-request leaves no pause.
 
 Still locked after `patience` → `SourceError("Another delta-radar is using arXiv right now. Try again in a few minutes.")`. Any other `sqlite3.Error` or `OSError` → `SourceError("The arXiv rate limit file could not be used (<ErrorClass>).")`. Never go ahead without the lock.
 
