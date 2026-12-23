@@ -5,10 +5,10 @@ Every paper field is untrusted text from outside: it is cleaned and checked here
 
 import re
 import unicodedata
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import date, datetime
 from importlib.metadata import EntryPoint, entry_points
-from typing import Annotated, Protocol, runtime_checkable
+from typing import Annotated, NamedTuple, Protocol, runtime_checkable
 
 import httpx2
 from pydantic import (
@@ -50,6 +50,29 @@ def clean_text(text: str) -> str:
     spaced = " ".join(text.split())  # first: line breaks and tabs are control characters too
     kept = "".join(c for c in spaced if unicodedata.category(c) not in {"Cc", "Cf", "Cs"})
     return " ".join(kept.split())  # a dropped character can leave two spaces side by side
+
+
+class Answer(NamedTuple):
+    status: int
+    headers: httpx2.Headers
+    body: bytes
+
+
+class TooLarge(Exception):
+    """An answer with a body over the caller's limit."""
+
+
+def get_capped(
+    client: httpx2.Client, url: str, params: Mapping[str, str], max_bytes: int
+) -> Answer:
+    """A GET without redirects that keeps at most max_bytes of the unpacked body."""
+    with client.stream("GET", url, params=params, follow_redirects=False) as response:
+        body = bytearray()
+        for chunk in response.iter_bytes(65_536):
+            if len(body) + len(chunk) > max_bytes:
+                raise TooLarge
+            body += chunk
+        return Answer(response.status_code, response.headers, bytes(body))
 
 
 def _clean_value(value: object) -> object:

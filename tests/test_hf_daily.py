@@ -10,7 +10,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from delta_radar.sources import base
+from delta_radar.sources import base, hf_daily
 from delta_radar.sources.base import PaperSignal, SourceError
 from delta_radar.sources.hf_daily import HFDaily
 
@@ -174,3 +174,15 @@ def test_any_json_gives_signals_or_a_source_error(value):
     except SourceError:
         return
     assert all(isinstance(signal, PaperSignal) for signal in found)
+
+
+def test_an_answer_over_the_size_limit_is_the_usual_error(monkeypatch):
+    body = b'[{"paper": {"id": "2611.00001"}}]'
+    monkeypatch.setattr(hf_daily, "_MAX_BYTES", len(body) - 1)
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, content=body)
+
+    client = httpx2.Client(transport=httpx2.MockTransport(answer))
+    with pytest.raises(SourceError, match=r"Hugging Face Daily Papers did not answer\."):
+        HFDaily(http_client=client).signals(date(2026, 12, 1))

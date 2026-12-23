@@ -21,7 +21,24 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] 1.3 `sources/hf_daily.py` and code-link detection — done (reviewer APPROVE; security gate green)
 - [x] 1.4a `store.py`: migration 2, saving papers, fetched days, vectors — done (reviewer finding fixed; security gate green)
 - [x] 1.4b `embed.py`: pinned model, checked download, no telemetry — done (reviewer APPROVE; security gate green with one accepted pillow advisory, GHSA-rr9w-vmjp-9cg9: see SECURITY_PLAN.md)
-- [x] 1.4c `ingest.py`, `dradar fetch`, first part of `tests/test_no_leak.py` — done (reviewer finding fixed; security gate green). Real 30-day run: 16,396 papers, 33 arXiv and 36 Hugging Face requests (model download included), preparing 37 papers/s (7 days ≈ 105 s, limit 180 s), re-run sent no requests. Open: clock set ahead can settle a day early (architect).
+- [x] 1.4c `ingest.py`, `dradar fetch`, first part of `tests/test_no_leak.py` — done (reviewer finding fixed; security gate green). Real 30-day run: 16,396 papers, 33 arXiv and 36 Hugging Face requests (model download included), preparing 37 papers/s (7 days ≈ 105 s, limit 180 s), re-run sent no requests. The clock-set-ahead case was fixed in 2.0.
+
+## Phase 2 — Profiles
+- [ ] Plan `docs/plans/phase-2.md` — approved
+- [x] 2.0 Three leftovers from Phase 1 — done (reviewer APPROVE; security gate green)
+- [ ] 2.1a YAML reader, taxonomy matcher, IDF
+- [ ] 2.1b `techniques.yaml`
+- [ ] 2.5a `redact.py`
+- [ ] 2.2a `repo_scan.py`: safe file walk, Python, notebooks
+- [ ] 2.2b `repo_scan.py`: dependency files, configs, JS/TS, README
+- [ ] 2.3a `profile/model.py`, `profile/notes.py`
+- [ ] 2.3b `profile/seeds.py`, looking up papers by ID
+- [ ] 2.3c `profile/build.py`: weights, and what may leave the machine
+- [ ] 2.4a `agent/modes.py`, writing `config.toml`
+- [ ] 2.4b `dradar init`
+- [ ] 2.4c `dradar profile`; seeds in `dradar fetch`
+- [ ] 2.5b No-leak test on a sample repo; audit-hook test
+- [ ] 2.6 Five real repos, with Shrey (no code)
 
 ## Later phases
 See `docs/BUILD_PLAN.md`. The architect adds each phase's tasks here when its plan is approved.

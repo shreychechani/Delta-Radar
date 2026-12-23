@@ -4,6 +4,7 @@ The endpoint is in https://huggingface.co/.well-known/openapi.md. No token is re
 sent. Everything in an answer is untrusted.
 """
 
+import json
 from contextlib import nullcontext
 from datetime import date
 from typing import Any
@@ -18,6 +19,7 @@ from delta_radar.sources.base import PaperSignal, SourceError, find_code_url
 API_URL = "https://huggingface.co/api/daily_papers"
 
 _LIMIT = 100
+_MAX_BYTES = 20_000_000  # of the unpacked answer
 _NO_ANSWER = "Hugging Face Daily Papers did not answer."
 
 
@@ -72,5 +74,5 @@ class HFDaily:
         opened = base.make_client() if self._client is None else nullcontext(self._client)
         with opened as client:
             params = {"date": day.isoformat(), "limit": str(_LIMIT)}
-            response = client.get(API_URL, params=params, follow_redirects=False)
-            return response.json() if response.status_code == 200 else None
+            answer = base.get_capped(client, API_URL, params, _MAX_BYTES)
+            return json.loads(answer.body) if answer.status == 200 else None

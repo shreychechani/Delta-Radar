@@ -57,8 +57,9 @@ def _dump(store: Store) -> list[str]:
         (FetchedDay(5, END + timedelta(days=7)), False, False),  # settled
         (FetchedDay(0, END + timedelta(days=7)), False, True),  # an empty answer may be wrong
         (FetchedDay(0, END + timedelta(days=7)), True, False),
-        (FetchedDay(5, NOW + timedelta(hours=1)), False, False),  # future: rule 3 decides
-        (FetchedDay(0, NOW + timedelta(hours=1)), False, True),  # future counts as old
+        (FetchedDay(5, NOW + timedelta(hours=1)), False, True),  # future is not trusted
+        (FetchedDay(0, NOW + timedelta(hours=1)), False, True),
+        (FetchedDay(0, NOW + timedelta(hours=1)), True, True),
     ],
 )
 def test_needs_fetch(last: FetchedDay | None, trust_empty: bool, expected: bool):
@@ -67,13 +68,30 @@ def test_needs_fetch(last: FetchedDay | None, trust_empty: bool, expected: bool)
 
 @given(
     after=st.timedeltas(min_value=timedelta(days=7), max_value=timedelta(days=400)),
-    now=st.datetimes(
-        min_value=datetime(2000, 1, 1), max_value=datetime(2100, 1, 1), timezones=st.just(UTC)
-    ),
+    later=st.timedeltas(min_value=timedelta(), max_value=timedelta(days=36_500)),
     papers=st.integers(min_value=1, max_value=10_000),
 )
-def test_a_settled_day_is_never_asked_for_again(after: timedelta, now: datetime, papers: int):
-    assert needs_fetch(DAY, FetchedDay(papers, END + after), now) is False
+def test_a_settled_day_is_never_asked_for_again(after: timedelta, later: timedelta, papers: int):
+    fetched_at = END + after
+    assert needs_fetch(DAY, FetchedDay(papers, fetched_at), fetched_at + later) is False
+
+
+def test_a_day_fetched_with_a_clock_set_ahead_is_asked_for_once_more(store: Store, net: FakeNet):
+    refresh(store, CONFIG, days=1, now=NOW)
+    ahead = NOW + timedelta(days=30)
+    for name, categories in (("arxiv", CONFIG.categories), ("hf_daily", ())):
+        for day in (TODAY, TODAY - timedelta(days=1)):
+            if categories:
+                store.save_day([], source=name, day=day, categories=categories, at=ahead)
+            else:
+                store.save_signals([], source=name, day=day, at=ahead)
+    net.requests.clear()
+
+    refresh(store, CONFIG, days=1, now=NOW)
+    refresh(store, CONFIG, days=1, now=NOW)
+
+    assert net.asked() == _days(1)
+    assert net.asked("huggingface.co") == _days(1)
 
 
 def test_backfill_then_rerun_is_a_no_op(store: Store, net: FakeNet):
