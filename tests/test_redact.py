@@ -9,7 +9,13 @@ import pytest
 from hypothesis import assume, example, given, settings
 from hypothesis import strategies as st
 
-from delta_radar.redact import PUBLIC_NAMES, _one_pass, _private_pattern, redact
+from delta_radar.redact import (
+    PUBLIC_NAMES,
+    _one_pass,
+    _private_pattern,
+    holds_private,
+    redact,
+)
 from delta_radar.taxonomy.loader import load_taxonomy
 
 CANARY = "DRADAR" + "CANARY"
@@ -448,3 +454,20 @@ def test_what_is_left_of_a_token_is_judged_in_the_same_pass():
 
 def test_the_plural_of_a_private_name_goes_too():
     assert "delta" not in redact("our delta radars work", private=("Delta-Radar",)).lower()
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("About the zebra-fish project", True),
+        ("About ZebraFish.", True),
+        ("About \uff3a\uff45\uff42\uff52\uff41Fish", True),  # full-width letters
+        ("About zebras and fishing", False),
+    ],
+)
+def test_holds_private(text: str, expected: bool):
+    assert holds_private(text, ("ZebraFish",)) is expected
+
+
+def test_holds_private_without_names():
+    assert not holds_private("anything", ())

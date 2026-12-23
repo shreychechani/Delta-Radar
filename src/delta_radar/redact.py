@@ -162,6 +162,12 @@ def _private_pattern(private: Collection[str]) -> re.Pattern[str] | None:
     return re.compile(rf"(?<![^\W_])(?:{longest_first})s?(?![^\W_])", re.IGNORECASE)
 
 
+def holds_private(text: str, private: Collection[str]) -> bool:
+    """Whether text holds one of these names, found the way redact() finds them."""
+    pattern = _private_pattern(private)
+    return pattern is not None and pattern.search(_clean(text)) is not None
+
+
 def _drop_org_blocks(text: str) -> str:
     """Blank out #+begin_src blocks; one without an end runs to the end of the text."""
     inside = False

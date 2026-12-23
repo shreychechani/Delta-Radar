@@ -124,11 +124,21 @@ class Profile(BaseModel):
 
     @field_validator("techniques", mode="before")
     @classmethod
-    def _distinct(cls, value: object) -> object:
-        # Cleaning could merge two keys, and one weight would be dropped without a word.
-        if isinstance(value, dict) and len({_clean(key) for key in value}) < len(value):
+    def _listed_names(cls, value: object) -> object:
+        """A listed technique written as its slug or display name is stored as the slug."""
+        if not isinstance(value, dict):
+            return value
+        listed = load_taxonomy()
+        named = {}
+        for key, weight in value.items():
+            if isinstance(key, str):
+                key = clean_text(key)
+                key = listed.slug_for(key) or key
+            named[key] = weight
+        # Or one of two weights would be dropped without a word.
+        if len(named) < len(value):
             raise ValueError("a name appears twice")
-        return value
+        return named
 
     @field_validator("techniques")
     @classmethod

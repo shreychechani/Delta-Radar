@@ -725,3 +725,30 @@ def test_a_registry_that_cannot_be_written(tmp_path):
     (tmp_path / ".config").write_text("x")
     with pytest.raises(ProfileError, match=r"profiles\.json"):
         register(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("key", "slug"),
+    [
+        ("Reranking", "reranking"),
+        ("RERANKING", "reranking"),
+        ("Vector database", "vector-databases"),
+        ("vector databases", "vector-databases"),
+        ("Retrieval-augmented generation", "rag"),
+    ],
+)
+@pytest.mark.parametrize("weight", [0, 0.9])
+def test_a_technique_written_as_its_name_becomes_the_slug(root, key, slug, weight):
+    write(root, f"name: x\ntechniques: {{{key}: {weight}}}\n")
+    loaded = load_profile(root)
+    assert loaded.techniques == {slug: weight}
+
+
+def test_an_alias_stays_your_own_term():
+    profile = Profile(name="x", techniques={"re-ranker": 0.5})
+    assert profile.techniques == {"re-ranker": 0.5}
+
+
+def test_one_technique_named_two_ways_appears_twice(root):
+    text = "name: x\ntechniques: {reranking: 0, Reranking: 0.8}\n"
+    assert "techniques: a name appears twice" in error_for(root, text)
