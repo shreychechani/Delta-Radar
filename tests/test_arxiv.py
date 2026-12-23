@@ -193,7 +193,15 @@ def test_split_id_never_raises(text):
         ("0704.0001", "0704.0001"),
         ("2412.12345", "2412.12345"),
         ("hep-th/9901001", "hep-th/9901001"),
-        ("math.GT/0309136", "math.GT/0309136"),
+        ("math.GT/0309136", "math/0309136"),  # arXiv answers without the subject class
+        ("math/0309136", "math/0309136"),
+        ("0704.00001", None),  # four digits until 1412
+        ("0703.0001", None),  # the new scheme started in 0704
+        ("0601.0001", None),
+        ("1412.1234", "1412.1234"),
+        ("1412.12345", None),
+        ("1501.00001", "1501.00001"),
+        ("1501.0001", None),  # five digits from 1501
         ("cs/0512001v1", "cs/0512001"),
         ("supr-con/9609004", "supr-con/9609004"),
         ("2100.09685", None),
@@ -219,6 +227,30 @@ def test_every_archive_is_known():
     )
     for name in names.split():
         assert seed_id(f"{name}/9901001") == f"{name}/9901001"
+
+
+def numbered(yymm: str, digits: int) -> st.SearchStrategy[str]:
+    return st.from_regex(rf"({yymm})\.[0-9]{{{digits}}}", fullmatch=True)
+
+
+FOUR_DIGITS = r"07(0[4-9]|1[0-2])|(0[89]|1[0-4])(0[1-9]|1[0-2])"  # 0704 to 1412
+FIVE_DIGITS = r"(1[5-9]|2[0-9])(0[1-9]|1[0-2])"  # from 1501
+TOO_EARLY = r"0[0-6](0[1-9]|1[0-2])|070[1-3]"
+
+
+@given(numbered(FOUR_DIGITS, 4) | numbered(FIVE_DIGITS, 5))
+def test_seed_id_accepts_every_possible_new_id(paper):
+    assert seed_id(paper) == paper
+
+
+@given(
+    numbered(FOUR_DIGITS, 5)
+    | numbered(FIVE_DIGITS, 4)
+    | numbered(TOO_EARLY, 4)
+    | numbered(TOO_EARLY, 5)
+)
+def test_seed_id_refuses_every_impossible_new_id(paper):
+    assert seed_id(paper) is None
 
 
 @given(st.text(max_size=60))
@@ -680,3 +712,68 @@ def test_the_last_retry_after_makes_the_next_command_wait(tmp_path):
         pass
 
     assert slept == [90]
+
+
+# --- by_ids ---
+
+
+def test_by_ids_query():
+    server = Server(ok(recorded("ids.xml")))
+    limiter = SpyLimiter()
+    wanted = ["2106.09685", "hep-th/9901001", "1706.03762", "2106.09685"]
+
+    papers = list(source(server, limiter).by_ids(wanted))
+
+    assert {paper.id for paper in papers} == set(wanted)
+    assert dict(server.requests[0].url.params) == {
+        "id_list": "2106.09685,hep-th/9901001,1706.03762",
+        "start": "0",
+        "max_results": "3",
+    }
+    assert str(server.requests[0].url).startswith("https://export.arxiv.org/api/query?")
+    assert limiter.slots == 1
+
+
+def test_recorded_answer_leaves_out_an_id_that_does_not_exist():
+    server = Server(ok(recorded("missing.xml")))
+    papers = list(source(server).by_ids(["2106.09685", "2106.99999"]))
+    assert [paper.id for paper in papers] == ["2106.09685"]
+    assert len(server.requests) == 1
+
+
+def test_101_ids_make_two_requests():
+    server = Server(ok(feed()))
+    assert list(source(server).by_ids([f"2612.{n:05d}" for n in range(101)])) == []
+    assert [request.url.params["max_results"] for request in server.requests] == ["100", "1"]
+    assert server.requests[1].url.params["id_list"] == "2612.00100"
+
+
+def test_a_paper_that_was_not_asked_for_is_dropped():
+    server = Server(ok(feed(entry(1), entry(2))))
+    assert [p.id for p in source(server).by_ids(["2612.00002"])] == ["2612.00002"]
+
+
+def test_no_ids_send_nothing():
+    server = Server(ok(feed()))
+    assert list(source(server).by_ids([])) == []
+    assert not server.requests
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "",
+        "2106.09685v2",
+        "arXiv:2106.09685",
+        "2113.09685",
+        "2106.9685",
+        "math.GT/0309136",
+        "2106.09685,1706.03762",
+        "x y",
+    ],
+)
+def test_by_ids_refuses(bad):
+    server = Server(ok(feed()))
+    with pytest.raises(ValueError):  # noqa: PT011
+        list(source(server).by_ids(["1706.03762", bad]))
+    assert not server.requests

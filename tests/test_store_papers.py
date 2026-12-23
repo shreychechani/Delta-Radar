@@ -375,3 +375,12 @@ def test_recent_texts_are_the_newest_first(store: Store):
     assert [text.paper_id for text in texts] == ["2603.00002", "2603.00003"]
     assert texts[0] == PaperText("2603.00002", 2, "A title", "An abstract")
     assert [text.paper_id for text in store.recent_texts(since, limit=1)] == ["2603.00002"]
+
+
+def test_papers_by_id_gives_only_the_stored_ones(store: Store):
+    store.save_papers([_paper("2603.00001"), _paper("2603.00002")], at=AT)
+
+    found = store.papers_by_id(["2603.00002", "2603.00009", "2603.00002"])
+
+    assert found == {"2603.00002": PaperText("2603.00002", 2, "A title", "An abstract")}
+    assert store.papers_by_id([]) == {}
