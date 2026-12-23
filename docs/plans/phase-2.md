@@ -230,10 +230,12 @@ def scan_repo(root: Path, taxonomy: Taxonomy) -> RepoScan: ...
 
 **`project_files`**
 - `os.walk(root, followlinks=False)`, removing folders from `dirnames` **before** they are visited, so a skipped folder is never opened.
-- Skip every folder whose name starts with `.` (this covers `AI_APP_DIRS`, `.git`, `.venv`), any folder holding `pyvenv.cfg`, and `node_modules __pycache__ site-packages venv env build dist target vendor third_party external wandb mlruns tests test`.
-- Skip symbolic links, files starting with `.`, `test_*.py`, `*.d.ts`, `*.min.js`, `*.lock`, `package-lock.json`, `pnpm-lock.yaml`, and any name matching `secret|credential|passw|private` (ignoring case).
-- Stop after 100,000 directory entries. Sort by depth, then path, and keep the first 3,000 files of the types read here and in 2.2b. `complete` is false if either limit was hit.
-- `scan_repo` refuses the home folder and any folder above it: `ScanError("Run this inside a project folder, not your home folder.")`.
+- Skip every folder whose name starts with `.` (this covers `AI_APP_DIRS`, `.git`, `.venv`), any folder holding `pyvenv.cfg`, and `node_modules __pycache__ site-packages venv env build dist target vendor third_party external wandb mlruns tests test` (ignoring case). Folders whose name looks private (next line) are skipped too.
+- Skip symbolic links, files starting with `.`, `test_*.py`, `*.d.ts`, `*.min.js`, `*.lock`, `package-lock.json`, `pnpm-lock.yaml`, and any file or folder name matching `secret|credential|passw|private|api[_.-]?key|(api|hf|access|auth|refresh|bearer)[_.-]?tokens?(?![a-z])|^tokens?(\.|$)|id_(rsa|dsa|ecdsa|ed25519)|service[_.-]?account` (ignoring case; tokenizer and token-classification code is read).
+- Count at most 100,000 directory entries: a folder that doesn't fit in what is left is skipped, and the walk goes on with the others. Sort by depth, then path, and keep the first 3,000 files of the types read here and in 2.2b. `complete` is false if either limit was hit.
+- `scan_repo` and `project_files` refuse the home folder and any folder above it: `ScanError("Run this inside a project folder, not your home folder.")`.
+- Both refuse an `AI_APP_DIRS` folder in home and anything inside it, and any root named like one (ignoring case): `ScanError("This is an AI app's folder. Run this inside a project folder.")`. A project's own `.claude/worktrees/...` is scanned.
+- A root that can't be listed: `ScanError("This folder can't be read.")`.
 
 **Reading:** open as bytes and read at most the limit plus one byte. Too large or unreadable → skip the file. Limits: code 1 MB, notebook 5 MB.
 
@@ -247,7 +249,7 @@ def scan_repo(root: Path, taxonomy: Taxonomy) -> RepoScan: ...
 
 - An import whose name is also a `.py` file or folder in the project counts only if a dependency file declares it (2.2b passes the set; until then, none is declared). This stops a local `evaluate.py` from looking like a package.
 - `SyntaxError`, `ValueError`, `RecursionError` or `MemoryError` → fall back to a line pattern for imports and `[A-Za-z_]\w*` for symbols.
-- **Notebooks** (`.ipynb`, https://nbformat.readthedocs.io/en/latest/format_description.html): `json.loads`; join `source` of each `code` cell (text or list); drop lines starting with `%` or `!`; then as Python, one parse per cell. Unexpected shapes are skipped.
+- **Notebooks** (`.ipynb`, https://nbformat.readthedocs.io/en/latest/format_description.html): `json.loads`; join `source` of each `code` cell (text or list); drop lines starting with `%` or `!`; then as Python, one parse per cell, skipping a cell over the 1 MB code limit. Unexpected shapes are skipped.
 - `files` in a `Hit` counts files, not occurrences.
 
 **Tests:** each table row; the fallback; a notebook with both `source` forms; a local `evaluate.py`; both limits; links to a folder and a file outside the root are not followed; hostile files (null bytes, deep nesting, invalid UTF-8) never raise (property over random bytes); **property: for random identifiers in the source, every string in `RepoScan` is a taxonomy string or `README`**; a spy on `os.scandir` and `open` shows that nothing inside `AI_APP_DIRS`, `.git` or `.env` is touched.
