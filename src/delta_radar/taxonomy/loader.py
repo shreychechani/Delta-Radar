@@ -4,6 +4,8 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Iterable
+from functools import cache
+from importlib import resources
 
 from pydantic import BaseModel, ConfigDict
 
@@ -155,3 +157,10 @@ def parse_taxonomy(text: str) -> Taxonomy:
                 raise ValueError(f"bad fields for {slug}")
             found[slug] = Technique.model_validate({**fields, "slug": slug, "group": group})
     return Taxonomy(found.values())
+
+
+@cache
+def load_taxonomy() -> Taxonomy:
+    """The list that ships with delta-radar, read once."""
+    shipped = resources.files("delta_radar.taxonomy") / "techniques.yaml"
+    return parse_taxonomy(shipped.read_text(encoding="utf-8"))

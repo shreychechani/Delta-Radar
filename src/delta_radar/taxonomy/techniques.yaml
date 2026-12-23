@@ -1,0 +1,281 @@
+retrieval:
+  rag: {name: Retrieval-augmented generation, aliases: [RAG, retrieval augmentation, retrieval-augmented language model], packages: [llama-index, llama-index-core, haystack-ai, haystack, ragas, ragatouille, txtai], npm: [llamaindex], symbols: [RetrievalQA, VectorStoreIndex, create_retrieval_chain]}
+  dense-retrieval: {name: Dense retrieval, aliases: [dense passage retrieval, DPR, bi-encoder, dual encoder, embedding-based retrieval], packages: [beir, pyserini, tevatron]}
+  text-embeddings: {name: Text embedding, aliases: [sentence embedding, embedding model], packages: [sentence-transformers, fastembed, mteb, flagembedding], symbols: [SentenceTransformer, OpenAIEmbeddings, HuggingFaceEmbeddings, TextEmbedding], models: [bge, e5-small, e5-base, e5-large, e5-mistral, multilingual-e5, gte, all-minilm, all-mpnet, text-embedding, nomic-embed, jina-embeddings, voyage, embed-english, embed-multilingual, qwen3-embedding]}
+  reranking: {name: Reranking, aliases: [re-ranking, reranker, re-ranker, cross-encoder, listwise ranking], packages: [rerankers, flashrank], symbols: [CrossEncoder, CohereRerank, FlagReranker], models: [bge-reranker, ms-marco, rerank, jina-reranker, mxbai-rerank, qwen3-reranker]}
+  late-interaction: {name: Late interaction, aliases: [ColBERT, multi-vector retrieval, MaxSim], packages: [colbert-ai, ragatouille, pylate], models: [colbert, jina-colbert]}
+  sparse-retrieval: {name: Sparse retrieval, aliases: [BM25, SPLADE, learned sparse, lexical retrieval], packages: [rank-bm25, bm25s, pyserini, elasticsearch, opensearch-py], symbols: [BM25Okapi, BM25Retriever], models: [splade]}
+  hybrid-search: {name: Hybrid search, aliases: [hybrid retrieval, reciprocal rank fusion], symbols: [EnsembleRetriever, hybrid_search, reciprocal_rank_fusion]}
+  ann-search: {name: Approximate nearest neighbor search, aliases: [HNSW, vector search, nearest neighbour search, vector similarity search, product quantization], packages: [faiss, faiss-cpu, faiss-gpu, hnswlib, annoy, scann, usearch, nmslib], npm: [hnswlib-node], symbols: [IndexFlatIP, IndexFlatL2, IndexIVFPQ, IndexHNSWFlat]}
+  vector-databases: {name: Vector database, aliases: [vector store], packages: [chromadb, qdrant-client, pinecone, pinecone-client, weaviate-client, weaviate, pymilvus, lancedb, pgvector], npm: [chromadb, '@pinecone-database/pinecone', '@qdrant/js-client-rest', weaviate-client]}
+  chunking: {name: Document chunking, aliases: [text chunking, chunking strategy, passage segmentation], packages: [chonkie, semantic-chunkers], symbols: [RecursiveCharacterTextSplitter, SentenceSplitter, SemanticChunker, CharacterTextSplitter]}
+  query-rewriting: {name: Query rewriting, aliases: [query expansion, query reformulation, HyDE], symbols: [MultiQueryRetriever, HyDEQueryTransform]}
+  graph-rag: {name: GraphRAG, aliases: [graph-based retrieval, graph retrieval-augmented generation], packages: [graphrag, lightrag-hku, nano-graphrag]}
+  knowledge-graphs: {name: Knowledge graph, aliases: [knowledge graph completion, entity linking, ontology construction], packages: [neo4j, rdflib, pykeen]}
+  question-answering: {name: Question answering, aliases: [open-domain QA, multi-hop QA, reading comprehension]}
+  text-to-sql: {name: Text-to-SQL, aliases: [NL2SQL, text2sql, table question answering], packages: [vanna]}
+  document-parsing: {name: Document parsing, aliases: [document understanding, document layout analysis, PDF parsing, document intelligence], packages: [unstructured, docling, marker-pdf, pymupdf4llm, layoutparser], models: [layoutlm, layoutlmv3, donut-base]}
+  ocr: {name: Optical character recognition, aliases: [OCR, scene text recognition, handwriting recognition], packages: [pytesseract, easyocr, paddleocr, python-doctr, surya-ocr], models: [trocr, got-ocr]}
+  recommender-systems: {name: Recommender system, aliases: [recommendation system, collaborative filtering, sequential recommendation, click-through rate prediction, generative recommendation], packages: [implicit, lightfm, recbole, torchrec, scikit-surprise]}
+  learning-to-rank: {name: Learning to rank, aliases: [pairwise ranking, learned ranking], packages: [allrank], symbols: [LGBMRanker, XGBRanker]}
+  deep-research: {name: Deep research agent, aliases: [agentic search, search agent, agentic RAG], packages: [tavily-python, gpt-researcher], npm: ['@tavily/core']}
+  attribution: {name: Attributed generation, aliases: [citation generation, source attribution, groundedness, grounded generation]}
+  fact-checking: {name: Fact checking, aliases: [fact verification, claim verification, factuality, misinformation detection]}
+  summarization: {name: Text summarization, aliases: [abstractive summarization, document summarization, text summarisation], packages: [rouge-score, sumy]}
+  topic-modeling: {name: Topic modeling, aliases: [topic model, topic modelling, topic discovery], packages: [bertopic, gensim, top2vec]}
+  information-extraction: {name: Information extraction, aliases: [NER, named entity recognition, relation extraction, event extraction], packages: [spacy, gliner, flair, stanza], symbols: [AutoModelForTokenClassification]}
+  text-classification: {name: Text classification, aliases: [sentiment analysis, intent classification, intent detection], packages: [setfit, fasttext], symbols: [AutoModelForSequenceClassification]}
+  machine-translation: {name: Machine translation, aliases: [neural machine translation, NMT, translation quality], packages: [sacrebleu], models: [nllb, opus-mt, m2m100, madlad400]}
+
+agents:
+  llm-agents: {name: LLM agent, aliases: [language agent, autonomous agent, agentic workflow, language model agent, agentic AI, agentic system], packages: [langgraph, smolagents, crewai, autogen, pyautogen, openai-agents, agents, pydantic-ai, google-adk, claude-agent-sdk, strands-agents], npm: ['@langchain/langgraph', '@openai/agents', '@anthropic-ai/claude-agent-sdk', '@mastra/core', mastra], symbols: [AgentExecutor, create_react_agent, CodeAgent, StateGraph]}
+  tool-use: {name: Tool use, aliases: [tool calling, function calling, API calling, tool learning, tool-augmented], symbols: [tool_choice, bind_tools, tool_calls, function_call]}
+  mcp: {name: Model Context Protocol, aliases: [MCP], packages: [mcp, fastmcp], npm: ['@modelcontextprotocol/sdk'], symbols: [FastMCP]}
+  multi-agent-systems: {name: Multi-agent system, aliases: [multi-agent collaboration, multi-agent debate, multi-agent LLM, agent orchestration], packages: [crewai, autogen, camel-ai, metagpt]}
+  agent-memory: {name: Agent memory, aliases: [memory-augmented agent, episodic memory, long-term memory], packages: [mem0ai, mem0, letta, zep-python, langmem]}
+  task-planning: {name: Task planning, aliases: [task decomposition, hierarchical planning, agent planning, LLM planning]}
+  code-generation: {name: Code generation, aliases: [program synthesis, code LLM, code language model, code completion], packages: [human-eval, evalplus], models: [codellama, starcoder, starcoder2, deepseek-coder, qwen2.5-coder, qwen3-coder, codegen]}
+  software-agents: {name: Software engineering agent, aliases: [SWE-bench, coding agent, program repair, issue resolution, vulnerability detection], packages: [swebench, aider-chat, openhands-ai]}
+  gui-agents: {name: GUI agent, aliases: [computer use, computer-use agent, web agent, browser agent, mobile agent, web navigation], packages: [browser-use], npm: ['@browserbasehq/stagehand']}
+  agent-evaluation: {name: Agent benchmark, aliases: [agent evaluation, agentic benchmark, agentic evaluation]}
+  user-simulation: {name: User simulation, aliases: [simulated user, social simulation, generative agent, LLM-based simulation]}
+  prompt-optimization: {name: Prompt optimization, aliases: [automatic prompt engineering, prompt evolution, DSPy], packages: [dspy, dspy-ai, textgrad], symbols: [MIPROv2, BootstrapFewShot, GEPA]}
+  test-generation: {name: Unit test generation, aliases: [automated test generation, test case generation, fuzzing]}
+  dialogue-systems: {name: Dialogue system, aliases: [conversational agent, task-oriented dialogue, chatbot, multi-turn conversation], packages: [rasa]}
+  personalization: {name: LLM personalization, aliases: [personalized language model, user modeling, personalized generation]}
+
+inference:
+  speculative-decoding: {name: Speculative decoding, aliases: [speculative sampling, draft model, assisted generation, speculative execution], symbols: [assistant_model, num_speculative_tokens, speculative_model, speculative_config]}
+  kv-cache: {name: KV cache, aliases: [key-value cache, prefix caching, cache eviction, context caching], packages: [lmcache], symbols: [past_key_values, enable_prefix_caching, DynamicCache, StaticCache]}
+  quantization: {name: Quantization, aliases: [post-training quantization, GPTQ, AWQ, SmoothQuant, low-bit], packages: [bitsandbytes, auto-gptq, autoawq, gptqmodel, llmcompressor, optimum-quanto, torchao, neural-compressor], symbols: [BitsAndBytesConfig, load_in_4bit, load_in_8bit, GPTQConfig, AwqConfig, quantize_dynamic]}
+  quantization-aware-training: {name: Quantization-aware training, aliases: [QAT, BitNet, 1-bit LLM, ternary weight, binary neural network], symbols: [prepare_qat]}
+  pruning: {name: Model pruning, aliases: [structured pruning, network pruning, weight sparsity, sparse neural network, lottery ticket], packages: [torch-pruning, sparseml], symbols: [l1_unstructured, global_unstructured, ln_structured]}
+  knowledge-distillation: {name: Knowledge distillation, aliases: [model distillation, distillation loss, teacher-student, on-policy distillation], packages: [torchdistill], symbols: [distillation_loss, DistillationTrainer]}
+  llm-serving: {name: LLM serving, aliases: [LLM inference, inference serving, continuous batching, disaggregated serving, inference engine], packages: [vllm, sglang, lmdeploy, bentoml, litserve, tensorrt-llm], symbols: [SamplingParams, gpu_memory_utilization, tensor_parallel_size]}
+  on-device-inference: {name: On-device inference, aliases: [edge inference, edge deployment, mobile inference, on-device LLM, edge device], packages: [llama-cpp-python, llama-cpp, mlx, mlx-lm, coremltools, executorch, ollama, tflite-runtime, ai-edge-litert], npm: ['@mlc-ai/web-llm', node-llama-cpp, onnxruntime-web, '@huggingface/transformers', '@xenova/transformers', ollama]}
+  efficient-attention: {name: Efficient attention, aliases: [FlashAttention, linear attention, sparse attention, sliding window attention, multi-query attention, grouped-query attention], packages: [flash-attn, xformers], symbols: [scaled_dot_product_attention, flash_attention_2, memory_efficient_attention]}
+  constrained-decoding: {name: Constrained decoding, aliases: [structured generation, structured output, grammar-constrained, guided decoding], packages: [outlines, guidance, lm-format-enforcer, xgrammar, instructor, jsonformer], npm: ['@instructor-ai/instructor'], symbols: [guided_json, with_structured_output, response_format]}
+  decoding-strategies: {name: Decoding strategy, aliases: [nucleus sampling, contrastive decoding, beam search, min-p sampling], symbols: [num_beams, contrastive_search]}
+  early-exit: {name: Early exit, aliases: [early exiting, adaptive computation, layer skipping, dynamic inference, dynamic depth]}
+  model-compression: {name: Model compression, aliases: [low-rank factorization, tensor decomposition, compressed language model]}
+  mixture-of-experts: {name: Mixture of experts, aliases: [MoE, mixture-of-experts model, expert routing, sparse expert], symbols: [num_experts_per_tok, num_local_experts], models: [mixtral, deepseek-v3, deepseek-v2]}
+  model-routing: {name: LLM routing, aliases: [model routing, model cascade, LLM cascade, query routing], packages: [routellm, semantic-router]}
+  prompt-compression: {name: Prompt compression, aliases: [token pruning, context compression, token merging, visual token reduction], packages: [llmlingua]}
+  ml-compilers: {name: Deep learning compiler, aliases: [machine learning compiler, graph compilation, kernel fusion, tensor compiler], packages: [apache-tvm, tvm, triton, iree-compiler, torch-tensorrt, openvino]}
+  request-scheduling: {name: Request scheduling, aliases: [GPU scheduling, cluster scheduling, inference scheduling, GPU sharing]}
+  diffusion-language-models: {name: Diffusion language model, aliases: [diffusion LLM, discrete diffusion, block diffusion, masked diffusion], models: [llada]}
+
+training:
+  lora: {name: LoRA, aliases: [low-rank adaptation, low-rank adapter], packages: [peft, loralib, unsloth], symbols: [LoraConfig, lora_alpha, lora_r, lora_rank, lora_dropout, get_peft_model]}
+  qlora: {name: QLoRA, aliases: [quantized low-rank adaptation], symbols: [prepare_model_for_kbit_training, bnb_4bit_quant_type, bnb_4bit_compute_dtype]}
+  parameter-efficient-fine-tuning: {name: Parameter-efficient fine-tuning, aliases: [PEFT, parameter-efficient finetuning, adapter tuning, prefix tuning, prompt tuning, soft prompt, DoRA], packages: [peft, adapters, adapter-transformers], symbols: [PrefixTuningConfig, PromptTuningConfig, IA3Config]}
+  instruction-tuning: {name: Instruction tuning, aliases: [instruction following, supervised fine-tuning, supervised finetuning, SFT, instruction-tuned], packages: [trl, axolotl, llamafactory, torchtune], symbols: [SFTTrainer, SFTConfig]}
+  preference-optimization: {name: Direct preference optimization, aliases: [DPO, preference optimization, KTO, ORPO, SimPO], symbols: [DPOTrainer, DPOConfig, KTOTrainer, ORPOTrainer, CPOTrainer]}
+  rlhf: {name: Reinforcement learning from human feedback, aliases: [RLHF, RLAIF, LLM alignment, preference learning, human preference], packages: [openrlhf, trlx], symbols: [PPOTrainer, AutoModelForCausalLMWithValueHead]}
+  reward-models: {name: Reward model, aliases: [reward modeling, process reward model, PRM, reward hacking, rubric-based reward], packages: [rewardbench], symbols: [RewardTrainer, RewardConfig]}
+  rl-for-reasoning: {name: Group relative policy optimization, aliases: [GRPO, reinforcement learning for reasoning, RLVR, verifiable reward], packages: [verl, verifiers, prime-rl], symbols: [GRPOTrainer, GRPOConfig]}
+  model-merging: {name: Model merging, aliases: [task arithmetic, weight averaging, model soup, task vector], packages: [mergekit]}
+  continual-learning: {name: Continual learning, aliases: [lifelong learning, catastrophic forgetting, incremental learning], packages: [avalanche-lib, avalanche]}
+  domain-adaptation: {name: Domain adaptation, aliases: [domain generalization, distribution shift, out-of-distribution generalization, domain shift], packages: [wilds]}
+  transfer-learning: {name: Transfer learning, aliases: [cross-lingual transfer, cross-domain transfer]}
+  few-shot-learning: {name: Few-shot learning, aliases: [few-shot classification, meta-learning, MAML, one-shot learning], packages: [learn2learn, higher]}
+  multi-task-learning: {name: Multi-task learning, aliases: [multitask learning, task balancing]}
+  curriculum-learning: {name: Curriculum learning, aliases: [data ordering, self-paced learning, training curriculum]}
+  active-learning: {name: Active learning, aliases: [uncertainty sampling, label-efficient learning], packages: [modal-python, small-text, baal]}
+  semi-supervised-learning: {name: Semi-supervised learning, aliases: [pseudo-labeling, pseudo-label, self-training, weak supervision, weakly supervised], packages: [snorkel]}
+  machine-unlearning: {name: Machine unlearning, aliases: [LLM unlearning, concept erasure, selective forgetting]}
+  knowledge-editing: {name: Knowledge editing, aliases: [model editing, factual editing], packages: [easyeditor]}
+  test-time-training: {name: Test-time training, aliases: [test-time adaptation, TTT]}
+  contrastive-learning: {name: Contrastive learning, aliases: [InfoNCE, contrastive loss, SimCLR, triplet loss, metric learning], packages: [pytorch-metric-learning], symbols: [MultipleNegativesRankingLoss, TripletLoss, NTXentLoss, TripletMarginLoss]}
+  distributed-training: {name: Distributed training, aliases: [data parallelism, model parallelism, pipeline parallelism, tensor parallelism, FSDP, sharded training], packages: [deepspeed, fairscale, horovod, megatron-core, colossalai, torchtitan], symbols: [FullyShardedDataParallel, DistributedDataParallel, fsdp, init_process_group]}
+  memory-efficient-training: {name: Memory-efficient training, aliases: [gradient checkpointing, activation checkpointing, GaLore, optimizer offloading], symbols: [gradient_checkpointing, gradient_checkpointing_enable]}
+  mixed-precision: {name: Mixed-precision training, aliases: [low-precision training, FP8, half precision], packages: [transformer-engine], symbols: [GradScaler, fp8_autocast]}
+  optimizers: {name: Optimizer design, aliases: [Muon optimizer, Shampoo, second-order optimization, adaptive optimizer, sharpness-aware minimization, AdamW], packages: [pytorch-optimizer, torch-optimizer, muon-optimizer, lion-pytorch, prodigyopt, schedulefree], symbols: [Muon, Shampoo]}
+  decentralized-training: {name: Decentralized training, aliases: [low-communication training, DiLoCo, fault-tolerant training, elastic training], packages: [hivemind]}
+  generalization-theory: {name: Generalization theory, aliases: [implicit bias, neural tangent kernel, loss landscape, double descent, grokking, generalization bound]}
+  scaling-laws: {name: Scaling law, aliases: [compute-optimal, neural scaling]}
+  pretraining: {name: Language model pretraining, aliases: [LLM pre-training, LLM pretraining, continual pre-training, continued pretraining, mid-training], packages: [nanotron, litgpt]}
+
+models:
+  state-space-models: {name: State space model, aliases: [SSM, Mamba model, Mamba-based, Mamba block, Mamba2, vision Mamba, selective state space], packages: [mamba-ssm], models: [mamba-130m, mamba-370m, mamba-790m, mamba-1.4b, mamba-2.8b, mamba2, falcon-mamba, jamba]}
+  linear-rnns: {name: Linear recurrent network, aliases: [RWKV, xLSTM, linear RNN, recurrent language model], models: [rwkv]}
+  positional-encoding: {name: Positional encoding, aliases: [rotary position embedding, RoPE, positional embedding, position encoding, ALiBi], symbols: [apply_rotary_pos_emb, rope_theta, RotaryEmbedding]}
+  long-context: {name: Long context, aliases: [long-context language model, context window extension, context extension, context length extension], symbols: [rope_scaling]}
+  tokenization: {name: Tokenization, aliases: [byte-level model, subword segmentation, BPE, tokenizer-free, tokenizer design], symbols: [BpeTrainer, SentencePieceTrainer, train_new_from_iterator, WordPieceTrainer]}
+  small-language-models: {name: Small language model, aliases: [SLM, compact language model, lightweight language model], models: [phi, smollm, smollm2, smollm3, tinyllama]}
+  encoder-models: {name: Encoder language model, aliases: [BERT, masked language model, ModernBERT, masked language modeling], symbols: [AutoModelForMaskedLM], models: [bert, roberta, deberta, modernbert, distilbert, electra]}
+  multilingual-models: {name: Multilingual language model, aliases: [low-resource language, cross-lingual, multilingual NLP, code-switching], models: [xlm-roberta, aya]}
+  memory-models: {name: Memory-augmented model, aliases: [external memory, neural memory, memory layer, associative memory]}
+  hypernetworks: {name: Hypernetwork, aliases: [weight generation, parameter generation]}
+  equivariant-networks: {name: Equivariant neural network, aliases: [equivariance, geometric deep learning, group equivariant], packages: [e3nn, escnn]}
+  architecture-search: {name: Neural architecture search, aliases: [differentiable architecture search, automated architecture design], packages: [nni]}
+  neural-odes: {name: Neural ODE, aliases: [neural ordinary differential equation, neural differential equation], packages: [torchdiffeq, diffrax, torchsde]}
+  kolmogorov-arnold-networks: {name: Kolmogorov-Arnold network, aliases: [KAN], packages: [pykan]}
+  spiking-networks: {name: Spiking neural network, aliases: [SNN, neuromorphic computing, neuromorphic], packages: [snntorch, spikingjelly, norse]}
+  normalizing-flows: {name: Normalizing flow, aliases: [flow-based model, invertible neural network], packages: [nflows, normflows, zuko]}
+  variational-autoencoders: {name: Variational autoencoder, aliases: [VAE, VQ-VAE, vector-quantized, discrete latent], packages: [vector-quantize-pytorch], symbols: [AutoencoderKL, VectorQuantizer]}
+  energy-based-models: {name: Energy-based model, aliases: [EBM, score matching]}
+  world-models: {name: World model, aliases: [latent dynamics model, learned simulator, predictive world model]}
+
+data:
+  data-curation: {name: Data curation, aliases: [data filtering, data selection, data quality, data pruning], packages: [datatrove, nemo-curator, data-juicer, cleanlab]}
+  deduplication: {name: Data deduplication, aliases: [near-duplicate detection, MinHash], packages: [datasketch, text-dedup, semhash], symbols: [MinHashLSH]}
+  synthetic-data: {name: Synthetic data, aliases: [synthetic data generation, LLM-generated data, self-instruct, synthetic dataset], packages: [distilabel, synthetic-data-kit, sdv]}
+  data-augmentation: {name: Data augmentation, aliases: [mixup, CutMix, augmentation policy], packages: [albumentations, nlpaug, audiomentations, imgaug], symbols: [RandAugment, AutoAugment]}
+  data-contamination: {name: Data contamination, aliases: [benchmark contamination, test set leakage, training data memorization]}
+  annotation: {name: Data annotation, aliases: [LLM annotation, crowdsourcing, annotator disagreement, human annotation], packages: [label-studio, label-studio-sdk, argilla]}
+  data-attribution: {name: Training data attribution, aliases: [influence function, data valuation, data influence], packages: [dattri, pydvl]}
+  dataset-distillation: {name: Dataset distillation, aliases: [dataset condensation, coreset selection, coreset]}
+
+reasoning:
+  chain-of-thought: {name: Chain of thought, aliases: [CoT, step-by-step reasoning, reasoning trace, chain-of-thought prompting]}
+  reasoning-models: {name: Reasoning model, aliases: [LLM reasoning, mathematical reasoning, math reasoning, overthinking, reasoning language model], packages: [math-verify], symbols: [reasoning_effort, enable_thinking, thinking_budget], models: [deepseek-r1, qwq, o1, o3, o4-mini]}
+  test-time-compute: {name: Test-time compute, aliases: [inference-time scaling, test-time scaling, best-of-N, self-consistency, inference-time compute]}
+  tree-search: {name: Tree search, aliases: [Monte Carlo tree search, MCTS, tree of thoughts]}
+  in-context-learning: {name: In-context learning, aliases: [few-shot prompting, ICL, demonstration selection, many-shot], symbols: [FewShotPromptTemplate, FewShotChatMessagePromptTemplate, SemanticSimilarityExampleSelector]}
+  prompt-engineering: {name: Prompt engineering, aliases: [prompting strategy, prompt design, prompt sensitivity], symbols: [ChatPromptTemplate, PromptTemplate]}
+  self-correction: {name: Self-correction, aliases: [self-refinement, self-reflection, self-critique, self-improvement, self-improving]}
+  theorem-proving: {name: Theorem proving, aliases: [formal verification, autoformalization, Lean 4, proof generation, formal proof], packages: [lean-dojo, z3-solver]}
+  neurosymbolic: {name: Neuro-symbolic, aliases: [neurosymbolic, symbolic reasoning, logic programming, symbolic regression], packages: [pysr]}
+  causal-inference: {name: Causal inference, aliases: [causal discovery, treatment effect, causal graph, counterfactual], packages: [dowhy, econml, causalml, causal-learn]}
+
+evaluation:
+  llm-evaluation: {name: LLM evaluation, aliases: [language model evaluation, LLM benchmark, evaluation harness], packages: [lm-eval, deepeval, crfm-helm, lighteval, opencompass, inspect-ai], npm: [promptfoo]}
+  llm-as-judge: {name: LLM-as-a-judge, aliases: [LLM judge, LLM-as-judge, judge model, LLM evaluator], packages: [prometheus-eval, autoevals], symbols: [GEval]}
+  hallucination: {name: Hallucination detection, aliases: [hallucination, faithfulness, hallucination mitigation], packages: [selfcheckgpt, lettucedetect]}
+  calibration: {name: Confidence calibration, aliases: [model calibration, calibration error, verbalized confidence, overconfidence], packages: [netcal], symbols: [CalibratedClassifierCV]}
+  uncertainty: {name: Uncertainty quantification, aliases: [predictive uncertainty, uncertainty estimation, epistemic uncertainty, Bayesian deep learning], packages: [uncertainty-toolbox, laplace-torch]}
+  conformal-prediction: {name: Conformal prediction, aliases: [conformal inference, prediction set, coverage guarantee], packages: [mapie, crepes, torchcp]}
+  retrieval-evaluation: {name: RAG evaluation, aliases: [retrieval evaluation, retrieval benchmark, context relevance], packages: [ragas, trulens, trulens-eval, ranx, ir-measures, pytrec-eval], symbols: [context_precision, context_recall, answer_relevancy]}
+  model-monitoring: {name: Model monitoring, aliases: [data drift, concept drift, drift detection, LLM observability], packages: [evidently, langfuse, langsmith, arize-phoenix, whylogs, alibi-detect, nannyml], npm: [langfuse, langsmith]}
+  anomaly-detection: {name: Anomaly detection, aliases: [out-of-distribution detection, OOD detection, novelty detection, outlier detection], packages: [pyod, pytorch-ood, anomalib], symbols: [IsolationForest, LocalOutlierFactor, OneClassSVM]}
+  human-ai: {name: Human-AI collaboration, aliases: [human-AI interaction, human-in-the-loop, AI-assisted decision]}
+  fairness: {name: Algorithmic fairness, aliases: [bias mitigation, social bias, gender bias, debiasing, group fairness], packages: [fairlearn, aif360]}
+
+safety:
+  jailbreaks: {name: Jailbreak attack, aliases: [jailbreak, jailbreaking, adversarial prompt, LLM red teaming, red-teaming], packages: [garak, pyrit, nanogcg]}
+  prompt-injection: {name: Prompt injection, aliases: [indirect prompt injection, tool poisoning, agent security, agent hijacking], packages: [rebuff, llm-guard]}
+  guardrails: {name: LLM guardrail, aliases: [guardrail, content moderation, safety classifier, toxicity detection, harmful content], packages: [guardrails-ai, guardrails, nemoguardrails, detoxify], models: [llama-guard, shieldgemma, omni-moderation, text-moderation]}
+  safety-alignment: {name: Safety alignment, aliases: [refusal behavior, over-refusal, safety tuning, constitutional AI, harmlessness]}
+  adversarial-robustness: {name: Adversarial robustness, aliases: [adversarial example, adversarial attack, adversarial training, certified robustness], packages: [foolbox, adversarial-robustness-toolbox, torchattacks, cleverhans, autoattack], symbols: [FastGradientMethod, ProjectedGradientDescent]}
+  backdoor-attacks: {name: Backdoor attack, aliases: [data poisoning, trojan attack, backdoor defense]}
+  watermarking: {name: Watermarking, aliases: [AI-generated text detection, machine-generated text, deepfake detection, content provenance]}
+  mechanistic-interpretability: {name: Mechanistic interpretability, aliases: [circuit analysis, circuit discovery, activation patching, causal tracing, induction head], packages: [transformer-lens, nnsight, baukit, pyvene], symbols: [HookedTransformer]}
+  sparse-autoencoders: {name: Sparse autoencoder, aliases: [SAE, superposition hypothesis, monosemanticity, dictionary learning, transcoder], packages: [sae-lens, dictionary-learning]}
+  activation-steering: {name: Activation steering, aliases: [steering vector, representation engineering, activation engineering, linear probe, linear probing], packages: [repeng, steering-vectors]}
+  explainability: {name: Explainable AI, aliases: [XAI, feature attribution, saliency map, post-hoc explanation, SHAP], packages: [shap, lime, captum, alibi, interpret], symbols: [IntegratedGradients, TreeExplainer]}
+  privacy-attacks: {name: Membership inference, aliases: [membership inference attack, model extraction, training data extraction, privacy leakage, model inversion]}
+  differential-privacy: {name: Differential privacy, aliases: [DP-SGD, differentially private], packages: [opacus, tensorflow-privacy, diffprivlib], symbols: [PrivacyEngine]}
+  federated-learning: {name: Federated learning, aliases: [federated optimization, FedAvg, federated fine-tuning], packages: [flwr, fedml, tensorflow-federated, openfl]}
+  ai-deception: {name: AI deception, aliases: [deceptive alignment, sandbagging, scheming, sycophancy, scalable oversight]}
+
+vision:
+  object-detection: {name: Object detection, aliases: [DETR, YOLO, open-vocabulary detection, detection transformer], packages: [ultralytics, detectron2, mmdet, supervision, effdet], models: [yolo, yolov, detr, rt-detr, grounding-dino]}
+  image-segmentation: {name: Image segmentation, aliases: [semantic segmentation, instance segmentation, segment anything, panoptic segmentation, segmentation model], packages: [segment-anything, sam2, segmentation-models-pytorch, mmsegmentation], symbols: [SamPredictor, UNet], models: [sam-vit, sam2, mask2former, segformer]}
+  image-classification: {name: Image classification, aliases: [image recognition, fine-grained recognition], packages: [timm], symbols: [AutoModelForImageClassification], models: [resnet, efficientnet, convnext]}
+  vision-transformers: {name: Vision transformer, aliases: [ViT, Swin transformer, patch embedding], packages: [vit-pytorch], symbols: [ViTModel, ViTForImageClassification], models: [vit-tiny, vit-small, vit-base, vit-large, vit-huge, swin, deit]}
+  self-supervised-learning: {name: Self-supervised learning, aliases: [self-supervised representation, DINOv2, DINOv3, masked autoencoder, JEPA, masked image modeling], packages: [lightly, solo-learn], models: [dinov2, dinov3, vit-mae]}
+  object-tracking: {name: Object tracking, aliases: [multi-object tracking, visual tracking, tracking-by-detection, point tracking], packages: [deep-sort-realtime, norfair, boxmot]}
+  pose-estimation: {name: Pose estimation, aliases: [human pose, keypoint detection, motion capture, human motion generation], packages: [mediapipe, mmpose, smplx]}
+  depth-estimation: {name: Depth estimation, aliases: [monocular depth, stereo matching, depth completion], models: [depth-anything, midas, dpt, zoedepth]}
+  3d-reconstruction: {name: 3D reconstruction, aliases: [structure from motion, multi-view stereo, SLAM, visual odometry, novel view synthesis], packages: [pycolmap, kornia, pytorch3d], models: [dust3r, mast3r, vggt]}
+  gaussian-splatting: {name: Gaussian splatting, aliases: [3D Gaussian, 3DGS], packages: [gsplat, diff-gaussian-rasterization]}
+  neural-radiance-fields: {name: Neural radiance field, aliases: [NeRF, neural rendering, radiance field, implicit neural representation], packages: [nerfstudio, nerfacc]}
+  point-clouds: {name: Point cloud, aliases: [LiDAR, 3D object detection, 3D perception], packages: [open3d, spconv, laspy]}
+  video-understanding: {name: Video understanding, aliases: [action recognition, video question answering, temporal grounding, video-language model], packages: [decord, pytorchvideo, mmaction2], models: [videomae, internvideo, timesformer]}
+  image-restoration: {name: Image restoration, aliases: [super-resolution, image denoising, deblurring, image inpainting, image enhancement], packages: [realesrgan, basicsr], symbols: [StableDiffusionInpaintPipeline]}
+  face-recognition: {name: Face recognition, aliases: [face verification, facial expression recognition, person re-identification], packages: [insightface, facenet-pytorch, deepface, face-recognition, torchreid]}
+  remote-sensing: {name: Remote sensing, aliases: [satellite imagery, earth observation, geospatial], packages: [torchgeo, rasterio, segment-geospatial, geopandas]}
+  medical-imaging: {name: Medical imaging, aliases: [medical image analysis, radiology report, chest X-ray, MRI, computational pathology, histopathology, medical image segmentation], packages: [monai, torchio, nnunetv2, pydicom, nibabel, simpleitk, openslide-python, tiatoolbox], models: [biomedclip, medsam]}
+  autonomous-driving: {name: Autonomous driving, aliases: [self-driving, trajectory prediction, motion forecasting, BEV, end-to-end driving], packages: [nuscenes-devkit, carla]}
+
+generative:
+  diffusion-models: {name: Diffusion model, aliases: [denoising diffusion, DDPM, score-based generative, latent diffusion, Stable Diffusion, classifier-free guidance], packages: [diffusers, k-diffusion], symbols: [DDPMScheduler, DDIMScheduler, StableDiffusionPipeline, UNet2DConditionModel, guidance_scale]}
+  flow-matching: {name: Flow matching, aliases: [rectified flow, stochastic interpolant], packages: [torchcfm, flow-matching], symbols: [FlowMatchEulerDiscreteScheduler]}
+  image-generation: {name: Image generation, aliases: [text-to-image, image synthesis, T2I], symbols: [StableDiffusionXLPipeline, FluxPipeline, AutoPipelineForText2Image], models: [flux.1, flux.2, stable-diffusion, sdxl, dall-e, gpt-image, imagen]}
+  image-editing: {name: Image editing, aliases: [instruction-based editing, ControlNet, controllable generation, DreamBooth, textual inversion, subject-driven generation], packages: [controlnet-aux], symbols: [ControlNetModel, StableDiffusionControlNetPipeline, StableDiffusionImg2ImgPipeline]}
+  video-generation: {name: Video generation, aliases: [text-to-video, video diffusion, image-to-video, T2V, video editing], symbols: [CogVideoXPipeline, WanPipeline], models: [wan2.1, wan2.2, cogvideox, hunyuanvideo, stable-video-diffusion, ltx-video, sora, veo]}
+  3d-generation: {name: 3D generation, aliases: [text-to-3D, image-to-3D, 3D asset generation, mesh generation, shape generation], packages: [trimesh], models: [hunyuan3d, triposr, trellis]}
+  gans: {name: Generative adversarial network, aliases: [GAN, StyleGAN], packages: [stylegan2-pytorch]}
+  few-step-generation: {name: Few-step generation, aliases: [consistency model, one-step generation, diffusion distillation, step distillation], symbols: [LCMScheduler], models: [lcm, sdxl-turbo, sd-turbo]}
+  autoregressive-images: {name: Autoregressive image generation, aliases: [visual autoregressive, image tokenizer, visual tokenizer]}
+  diffusion-transformers: {name: Diffusion transformer, aliases: [DiT, MMDiT], symbols: [DiTTransformer2DModel, FluxTransformer2DModel], models: [dit-xl]}
+  avatar-generation: {name: Talking head generation, aliases: [audio-driven animation, lip sync, avatar generation, digital human]}
+
+multimodal:
+  vision-language-models: {name: Vision-language model, aliases: [VLM, multimodal large language model, multimodal LLM, MLLM, LVLM, visual instruction tuning], packages: [qwen-vl-utils], symbols: [LlavaForConditionalGeneration, AutoModelForVision2Seq, AutoModelForImageTextToText], models: [llava, qwen2-vl, qwen2.5-vl, qwen3-vl, internvl, internvl2, internvl3, paligemma, idefics, smolvlm, pixtral]}
+  clip: {name: CLIP, aliases: [contrastive language-image pretraining, image-text matching, SigLIP, zero-shot image classification], packages: [open-clip-torch, open-clip, clip], symbols: [CLIPModel, CLIPProcessor], models: [clip-vit, siglip, siglip2]}
+  visual-question-answering: {name: Visual question answering, aliases: [VQA, visual reasoning, chart understanding, visual grounding, spatial reasoning]}
+  image-captioning: {name: Image captioning, aliases: [dense captioning, image description, video captioning], models: [blip, blip2]}
+  multimodal-retrieval: {name: Multimodal retrieval, aliases: [cross-modal retrieval, image-text retrieval, composed image retrieval, visual document retrieval, ColPali], packages: [byaldi, colpali-engine], models: [colpali, colqwen2, colqwen2.5]}
+  multimodal-fusion: {name: Multimodal fusion, aliases: [multimodal learning, sensor fusion, missing modality]}
+  omni-models: {name: Omni-modal model, aliases: [any-to-any, unified multimodal model, audio-visual], models: [qwen2.5-omni, qwen3-omni]}
+
+audio:
+  speech-recognition: {name: Speech recognition, aliases: [automatic speech recognition, ASR, speech-to-text], packages: [openai-whisper, whisper, faster-whisper, whisperx, jiwer, nemo-toolkit, espnet, vosk], symbols: [WhisperForConditionalGeneration, WhisperModel, AutoModelForSpeechSeq2Seq], models: [whisper, wav2vec2, hubert, parakeet]}
+  text-to-speech: {name: Text-to-speech, aliases: [TTS, speech synthesis, voice cloning, vocoder, voice conversion], packages: [tts, coqui-tts, piper-tts, kokoro, chatterbox-tts, edge-tts, elevenlabs], npm: ['@elevenlabs/elevenlabs-js'], models: [xtts, bark, vits, f5-tts, tts-1, kokoro]}
+  speaker-recognition: {name: Speaker recognition, aliases: [speaker verification, speaker diarization, speaker identification], packages: [pyannote-audio, pyannote, resemblyzer, speechbrain], models: [ecapa-tdnn, speaker-diarization]}
+  speech-enhancement: {name: Speech enhancement, aliases: [speech separation, source separation, noise suppression, audio denoising], packages: [demucs, asteroid, deepfilternet, noisereduce]}
+  music-generation: {name: Music generation, aliases: [music information retrieval, symbolic music, audio generation, text-to-audio], packages: [audiocraft, pretty-midi, miditok, madmom, essentia], models: [musicgen, audioldm, stable-audio]}
+  audio-classification: {name: Audio classification, aliases: [audio tagging, sound event detection, acoustic scene, bioacoustics], packages: [openl3, panns-inference], models: [ast-finetuned, clap, yamnet]}
+  speech-language-models: {name: Speech language model, aliases: [spoken dialogue, speech LLM, audio language model, full-duplex, voice agent], packages: [livekit-agents, pipecat-ai, pipecat], npm: ['@livekit/agents'], models: [moshi, qwen2-audio, gpt-realtime]}
+
+decisions:
+  deep-rl: {name: Deep reinforcement learning, aliases: [policy gradient, actor-critic, PPO, Q-learning, policy optimization], packages: [stable-baselines3, gymnasium, gym, tianshou, torchrl, sb3-contrib], symbols: [rllib, PPO, SAC, DQN]}
+  offline-rl: {name: Offline reinforcement learning, aliases: [offline RL, batch reinforcement learning, conservative Q-learning, decision transformer], packages: [d3rlpy, minari, d4rl]}
+  multi-agent-rl: {name: Multi-agent reinforcement learning, aliases: [MARL, cooperative multi-agent, self-play], packages: [pettingzoo, smac]}
+  model-based-rl: {name: Model-based reinforcement learning, aliases: [model-based RL, model predictive control, Dreamer agent], packages: [mbrl]}
+  imitation-learning: {name: Imitation learning, aliases: [behavior cloning, behaviour cloning, learning from demonstration, inverse reinforcement learning, diffusion policy], packages: [imitation, robomimic]}
+  robot-manipulation: {name: Robot manipulation, aliases: [robotic manipulation, dexterous manipulation, robotic grasping, robot learning, bimanual], packages: [robosuite, lerobot, mani-skill]}
+  vla-models: {name: Vision-language-action model, aliases: [VLA, robot foundation model, generalist robot policy], models: [openvla, smolvla, pi0, octo-base, octo-small]}
+  sim-to-real: {name: Sim-to-real, aliases: [sim2real, domain randomization, physics simulation, robot simulation], packages: [mujoco, mujoco-py, isaacgym, isaaclab, brax, genesis-world, mujoco-mjx, pybullet]}
+  legged-locomotion: {name: Legged locomotion, aliases: [humanoid robot, quadruped, whole-body control, humanoid control]}
+  robot-navigation: {name: Robot navigation, aliases: [visual navigation, vision-and-language navigation, embodied navigation, motion planning, embodied AI], packages: [habitat-sim, ompl]}
+  bandits: {name: Multi-armed bandit, aliases: [contextual bandit, Thompson sampling, regret bound], packages: [vowpalwabbit, mabwiser, contextualbandits, obp]}
+  bayesian-optimization: {name: Bayesian optimization, aliases: [Gaussian process, black-box optimization, hyperparameter optimization, hyperparameter tuning, acquisition function], packages: [botorch, gpytorch, optuna, hyperopt, ax-platform, bayesian-optimization, scikit-optimize, skopt], symbols: [GaussianProcessRegressor]}
+
+classical:
+  graph-neural-networks: {name: Graph neural network, aliases: [GNN, message passing, graph attention network, graph transformer, node classification, link prediction, graph representation learning], packages: [torch-geometric, dgl, spektral, jraph, ogb], symbols: [GCNConv, GATConv, SAGEConv, MessagePassing]}
+  time-series: {name: Time series forecasting, aliases: [time series foundation model, time series analysis, temporal forecasting, demand forecasting, time series], packages: [prophet, neuralforecast, statsforecast, darts, gluonts, sktime, pytorch-forecasting, chronos-forecasting, timesfm, pmdarima], models: [chronos, timesfm, moirai, patchtst]}
+  tabular-learning: {name: Tabular data, aliases: [tabular learning, gradient boosting, tabular foundation model, boosted trees], packages: [xgboost, lightgbm, catboost, tabpfn, pytorch-tabnet], symbols: [XGBClassifier, XGBRegressor, LGBMClassifier, CatBoostClassifier, HistGradientBoostingClassifier]}
+  automl: {name: AutoML, aliases: [automated machine learning, algorithm selection], packages: [autogluon, autogluon-tabular, auto-sklearn, flaml, tpot, pycaret]}
+  clustering: {name: Clustering, aliases: [deep clustering, spectral clustering, density-based clustering, k-means], packages: [hdbscan], symbols: [KMeans, DBSCAN, HDBSCAN, AgglomerativeClustering]}
+  dimensionality-reduction: {name: Dimensionality reduction, aliases: [UMAP, t-SNE, manifold learning], packages: [umap-learn, umap, opentsne, pacmap], symbols: [TSNE]}
+  imbalanced-learning: {name: Class imbalance, aliases: [long-tailed recognition, imbalanced classification, long-tailed learning, imbalanced data], packages: [imbalanced-learn, imblearn], symbols: [SMOTE, FocalLoss]}
+  bayesian-inference: {name: Bayesian inference, aliases: [variational inference, probabilistic programming, MCMC, simulation-based inference], packages: [pymc, pyro-ppl, pyro, numpyro, pystan, cmdstanpy, blackjax, sbi, tensorflow-probability]}
+  optimal-transport: {name: Optimal transport, aliases: [Wasserstein distance, Sinkhorn], packages: [pot, ott-jax, geomloss]}
+  fraud-detection: {name: Fraud detection, aliases: [financial fraud, anti-money laundering, credit scoring]}
+  financial-ml: {name: Financial machine learning, aliases: [stock prediction, portfolio optimization, algorithmic trading, financial LLM], packages: [backtrader, vectorbt, pyqlib, qlib, finrl], models: [finbert, fingpt]}
+  legal-nlp: {name: Legal NLP, aliases: [legal reasoning, legal judgment prediction, contract analysis, legal LLM]}
+  education-ai: {name: AI tutoring, aliases: [intelligent tutoring, knowledge tracing, automated grading, essay scoring]}
+
+systems:
+  mlops: {name: MLOps, aliases: [machine learning operations, ML pipeline, feature store], packages: [mlflow, kfp, feast, zenml, metaflow, dvc]}
+  ai-hardware: {name: AI accelerator, aliases: [hardware-software co-design, in-memory computing, FPGA, neural processing unit, NPU], packages: [hls4ml, brevitas]}
+  energy-efficiency: {name: Energy-efficient AI, aliases: [carbon footprint, inference energy, green AI, energy consumption], packages: [codecarbon, eco2ai]}
+
+science:
+  physics-informed: {name: Physics-informed neural network, aliases: [PINN, neural operator, scientific machine learning, Fourier neural operator, PDE solver, surrogate model], packages: [deepxde, neuraloperator, nvidia-physicsnemo]}
+  weather-forecasting: {name: Weather forecasting, aliases: [climate model, weather model, data assimilation, precipitation nowcasting], packages: [earth2studio, graphcast, microsoft-aurora]}
+  scientific-discovery: {name: Scientific discovery, aliases: [AI scientist, automated research, hypothesis generation, autonomous laboratory]}
+  materials: {name: Materials discovery, aliases: [crystal structure prediction, crystal generation, materials informatics, inorganic materials, catalyst discovery], packages: [pymatgen, matminer, matgl, chgnet]}
+  protein-structure: {name: Protein structure prediction, aliases: [AlphaFold, protein folding, protein complex prediction, protein structure], packages: [openfold, colabfold, boltz, chai-lab, biotite], models: [esmfold, alphafold]}
+  protein-language-models: {name: Protein language model, aliases: [protein representation, ESM-2, ESM2, ESM3, protein function prediction], packages: [fair-esm, esm], models: [esm2, esm3, prot-t5, protbert, progen, ankh]}
+  protein-design: {name: Protein design, aliases: [protein engineering, antibody design, inverse folding, de novo protein, binder design, enzyme design], packages: [rfdiffusion, abnumber, pyrosetta], models: [proteinmpnn, ligandmpnn, rfdiffusion]}
+  molecule-generation: {name: Molecule generation, aliases: [molecular generation, de novo drug design, molecular design, molecular optimization, SMILES], packages: [rdkit, selfies, molsets, guacamol, reinvent], symbols: [MolFromSmiles]}
+  molecular-properties: {name: Molecular property prediction, aliases: [molecular representation, molecular fingerprint, ADMET, QSAR], packages: [deepchem, chemprop, molfeat], symbols: [GetMorganFingerprintAsBitVect], models: [chemberta, molformer, unimol]}
+  drug-discovery: {name: Drug discovery, aliases: [virtual screening, drug-target interaction, drug repurposing, hit identification], packages: [pytdc, tdc, deeppurpose]}
+  molecular-docking: {name: Molecular docking, aliases: [protein-ligand binding, binding affinity prediction, binding affinity, DiffDock], packages: [vina, posebusters, plip], models: [diffdock, gnina]}
+  molecular-dynamics: {name: Molecular dynamics, aliases: [machine learning force field, interatomic potential, machine-learned potential, coarse-grained simulation], packages: [openmm, mdtraj, mdanalysis, mace-torch, torchmd-net, schnetpack, ase, nequip, fairchem-core]}
+  retrosynthesis: {name: Retrosynthesis, aliases: [reaction prediction, synthesis planning, chemical reaction], packages: [aizynthfinder, rxnmapper, rdchiral]}
+  single-cell: {name: Single-cell analysis, aliases: [single-cell RNA sequencing, scRNA-seq, cell type annotation, single-cell foundation model, single-cell transcriptomics], packages: [scanpy, anndata, scvi-tools, scvi, cellxgene-census, celltypist], models: [geneformer, scgpt]}
+  spatial-omics: {name: Spatial transcriptomics, aliases: [spatial omics, spatial proteomics], packages: [squidpy, spatialdata, cell2location]}
+  genomics: {name: Genomic language model, aliases: [DNA language model, regulatory genomics, variant effect prediction, gene expression prediction, genomic foundation model], packages: [kipoi, selene-sdk, enformer-pytorch, pysam], models: [nucleotide-transformer, dnabert, hyenadna, evo-1, evo2, enformer, caduceus]}
+  rna: {name: RNA structure prediction, aliases: [RNA language model, RNA design, RNA folding, mRNA design], packages: [viennarna], models: [rna-fm, rnabert]}
+  perturbation-prediction: {name: Perturbation prediction, aliases: [gene perturbation, virtual cell, gene regulatory network, CRISPR screen], packages: [pertpy, cell-gears, celloracle]}
+  mass-spectrometry: {name: Mass spectrometry, aliases: [proteomics, metabolomics, peptide sequencing], packages: [pyteomics, matchms, pyopenms, spectrum-utils]}
+  cryo-em: {name: Cryo-EM, aliases: [cryo-electron microscopy, cryo-electron tomography], packages: [cryodrgn, mrcfile]}
+  microscopy: {name: Microscopy image analysis, aliases: [cell segmentation, high-content screening, cell painting, bioimage], packages: [cellpose, stardist, napari, micro-sam]}
+  clinical-nlp: {name: Clinical NLP, aliases: [electronic health record, EHR, clinical text, medical question answering, clinical decision support, medical LLM], packages: [medspacy, scispacy, ehrapy, pyhealth, medcat], models: [biobert, pubmedbert, clinicalbert, medgemma, biogpt, meditron]}
+  biosignals: {name: Biosignal analysis, aliases: [EEG, ECG, brain-computer interface, neural decoding, fMRI], packages: [mne, braindecode, neurokit2, wfdb, nilearn]}
+  immunology: {name: Immune repertoire, aliases: [TCR, T-cell receptor, epitope prediction, peptide-MHC, vaccine design], packages: [scirpy, tcrdist3, mhcflurry]}
