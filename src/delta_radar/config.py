@@ -4,12 +4,15 @@ A ConfigError message is safe to print (it never holds a value from the file), b
 the file path: never return it from an MCP tool.
 """
 
+import json
+import os
 import re
+import tempfile
 import tomllib
 from enum import StrEnum
 from ipaddress import ip_address
 from pathlib import Path
-from typing import Annotated, Literal, NamedTuple, get_args
+from typing import Annotated, Any, Literal, NamedTuple, get_args
 from urllib.parse import urlsplit
 
 from pydantic import (
@@ -161,6 +164,8 @@ class LLMConfig(BaseModel):
             )
         if "OAUTH" in name or re.search(r"(^|_)(AUTH|ACCESS|REFRESH|SESSION|IDENTITY)_TOKEN", name):
             raise ValueError("names a login token; delta-radar only uses API keys")
+        if re.search(r"(^|_)ADMIN(_API)?_KEY", name):
+            raise ValueError("names an admin key; delta-radar only uses normal API keys")
         return name
 
     @model_validator(mode="after")
@@ -268,4 +273,102 @@ def load_config(path: Path | None = None) -> Config:
             return Config.model_validate(data)
         except ValidationError as error:
             problem = f"has a bad setting. {_describe(error)}"
+    raise ConfigError(f"{path} {problem}")
+
+
+class LLMChoice(NamedTuple):
+    provider: Provider
+    model: str | None = None
+    base_url: str | None = None
+
+
+def write_private(path: Path, text: str) -> None:
+    """Write a file only the user can read. A link at path is replaced, not written through."""
+    handle, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}-")  # mode 0600
+    temporary = Path(name)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8", newline="") as file:
+            file.write(text)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _toml(value: str) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _llm_table(llm: LLMChoice) -> tuple[str, dict[str, Any]]:
+    """The [llm] section as text, and as what parsing that text should give."""
+    table: dict[str, Any] = {"provider": llm.provider}
+    lines = ["[llm]", f"provider = {_toml(llm.provider)}"]
+    if llm.base_url is not None:
+        table["base_url"] = llm.base_url
+        lines.append(f"base_url = {_toml(llm.base_url)}")
+    if llm.model is not None:
+        table["models"] = {"default": llm.model}
+        lines.append(f"models = {{default = {_toml(llm.model)}}}")
+    return "".join(f"{line}\n" for line in lines), table
+
+
+def _set_mode(text: str, mode: Mode) -> str:
+    """Change the value of the top-level mode, or add the line at the top."""
+    first_table = re.search(r"^\[", text, re.MULTILINE)
+    end = first_table.start() if first_table else len(text)
+    found = re.compile(r"""^mode\s*=\s*("[^"]*"|'[^']*')""", re.MULTILINE).search(text, 0, end)
+    if found is None:
+        return f"mode = {_toml(mode)}\n{text}"
+    return text[: found.start(1)] + _toml(mode) + text[found.end(1) :]
+
+
+def _is_exactly(text: str, expected: dict[str, Any]) -> bool:
+    """The text loads, and holds what we meant to write and nothing else."""
+    try:
+        text.encode("utf-8")
+        data = tomllib.loads(text)
+        Config.model_validate(data)
+    except (ValueError, RecursionError):  # TOML, encoding and validation errors
+        return False
+    return data == expected
+
+
+def save_choice(mode: Mode, llm: LLMChoice | None = None, path: Path | None = None) -> None:
+    """Put the mode, and the model settings if there are none yet, into config.toml.
+
+    The file is edited as text so that the user's comments stay.
+    """
+    path = config_path() if path is None else path
+    current = load_config(path)  # a broken file is reported, never edited
+    try:
+        target = path.resolve()  # write to where a link points, so it stays a link
+        try:
+            old = target.read_bytes().decode("utf-8")
+        except FileNotFoundError:
+            old = None
+        text = "# delta-radar settings. You can edit this file.\n" if old is None else old
+        expected = tomllib.loads(text)
+        add_llm = llm is not None and "llm" not in expected
+        set_mode = old is None or current.mode is not mode
+        if not (add_llm or set_mode):
+            return
+        if set_mode:
+            if old is None:
+                text += f"mode = {_toml(mode)}\n"
+            else:
+                text = _set_mode(text, mode)
+            expected["mode"] = mode.value
+        if llm is not None and add_llm:
+            section, expected["llm"] = _llm_table(llm)
+            if text:
+                text += "\n" if text.endswith("\n") else "\n\n"
+            text += section
+        if old is not None and "\r\n" in old:
+            text = re.sub(r"(?<!\r)\n", "\r\n", text)
+        if _is_exactly(text, expected):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            write_private(target, text)
+            return
+        problem = f'could not be changed safely. Set mode = "{mode}" in it by hand.'
+    except OSError as error:
+        problem = f"can't be written ({error.strerror})"
     raise ConfigError(f"{path} {problem}")
