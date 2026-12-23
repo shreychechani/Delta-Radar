@@ -13,7 +13,7 @@ delta-radar/
 ├─ src/delta_radar/
 │   ├─ cli.py             typer app `dradar`: init, doctor, profile, fetch, radar, search, sets, set, history, find, paper, open, ask, useful, skip, cost, skill (prints the agent skill), mcp [--eval], eval (run | label | report)
 │   ├─ ingest.py          one refresh: fetch the days that need it, Hugging Face signals, embed new abstracts (`dradar fetch`; `radar` calls it)
-│   ├─ config.py          ~/.config/delta/config.toml + .delta/profile.yaml (pydantic models)
+│   ├─ config.py          ~/.config/delta/config.toml (pydantic models), private file writes
 │   ├─ store.py           SQLite at ~/.cache/delta/delta.db (schema §5), migrations by version number
 │   ├─ llm.py             the ONLY model client (key mode): providers (anthropic, openai_compatible, groq, ollama, gemini via its OpenAI-compatible endpoint), per-task models, retries, JSON mode, usage log; also the local Ollama probe
 │   ├─ prompts/           one text file per task (card, verify, rerank, expand, themes, briefing, ask): single source for llm.py and skill/SKILL.md; spec in PROMPTS.md until each file exists
@@ -21,7 +21,7 @@ delta-radar/
 │   ├─ embed.py           fastembed bge-small-en-v1.5 (384-d), CPU; pinned model files, size and SHA-256 checked at download; library telemetry off
 │   ├─ yamlfile.py        YAML from files that may be hostile: values stay text, no aliases or repeated keys, 64 KB
 │   ├─ taxonomy/          techniques.yaml, loader.py (the list and phrase matching), idf.py
-│   ├─ profile/           repo_scan.py (deps/imports/configs/README; skips AI-app folders such as .claude, .codex, .gemini, .agents, .cursor), notes.py, seeds.py (arXiv IDs, BibTeX), build.py
+│   ├─ profile/           repo_scan.py (deps/imports/configs/README; skips AI-app folders such as .claude, .codex, .gemini, .agents, .cursor), model.py (.delta/profile.yaml and scan.json, profiles.json), notes.py, seeds.py (arXiv IDs, BibTeX), build.py
 │   ├─ sources/           base.py (plugin protocol §8, code-link detection), limiter.py (one request at a time, across processes), arxiv.py (metadata, search, full_text: HTML→PDF fallback), hf_daily.py (votes and code links, a signal not a source), semantic_scholar.py (search + eval baseline)
 │   ├─ match/             candidates.py (no-LLM score), rerank.py, threshold.py
 │   ├─ search/            expand.py (query expansion), collect.py, themes.py
@@ -66,8 +66,10 @@ Agent mode: delta-radar makes no model calls; the host app's provider receives w
 The embedding model is downloaded once from its pinned source (`embed.py`) and cached; no user data is sent. The test runs the full pipeline on `tests/fixtures/sample_repo` with a recording transport and asserts every outgoing request body matches the allowlist (and contains none of a list of canary strings planted in the fixture code).
 
 ## 4. Configuration
-- `~/.config/delta/config.toml`: `mode` (`key` | `agent` | `basic`), provider (`anthropic` | `openai_compatible` | `groq` | `ollama` | `gemini`), base URL, API-key **env var name** (never the key), models per task (`rerank`, `verify`, `card`, `expand`, `briefing`), arXiv `categories` (1 to 30 names such as `cs.LG`, never a whole archive; default `cs.LG`, `cs.CL`, `cs.AI`, `cs.CV`, `cs.IR`, `stat.ML`), `sources` (default `["arxiv"]`; a plugin runs only if named here), `hf_daily` (Hugging Face Daily Papers signal, default `true`), cadence (`daily` | `weekly` + weekday), email settings (env var names), registered profiles.
-- `.delta/profile.yaml` per project: name, techniques + weights, notes, notes_files, seeds (arXiv IDs or BibTeX path), trusted authors/venues, threshold override, max picks.
+- `~/.config/delta/config.toml`: `mode` (`key` | `agent` | `basic`), provider (`anthropic` | `openai_compatible` | `groq` | `ollama` | `gemini`), base URL, API-key **env var name** (never the key), models per task (`rerank`, `verify`, `card`, `expand`, `briefing`), arXiv `categories` (1 to 30 names such as `cs.LG`, never a whole archive; default `cs.LG`, `cs.CL`, `cs.AI`, `cs.CV`, `cs.IR`, `stat.ML`), `sources` (default `["arxiv"]`; a plugin runs only if named here), `hf_daily` (Hugging Face Daily Papers signal, default `true`), cadence (`daily` | `weekly` + weekday), email settings (env var names).
+- `.delta/profile.yaml` per project, the user's file, never rewritten: name, techniques + weights, notes, notes_files, seeds (arXiv IDs or links), bibtex (path), trusted authors/venues. No threshold or max picks yet (3.2 adds them).
+- `.delta/scan.json` per project, delta-radar's file: the last repo scan (technique list terms and counts only) and its time. `.delta/` is made with a `.gitignore` holding `*`; links in it are never followed. A profile may only name visible, ordinary files inside the project.
+- `~/.config/delta/profiles.json`: the registered project folders and their refs (`p1`, `p2`…; a ref is never reused). The database stores the ref, never the profile name.
 - Defaults: small model for rerank/verify/expand (e.g. Claude Haiku), stronger model only for card text and the briefing; a documented `ollama` preset.
 - `gemini` preset (key mode): the OpenAI-compatible endpoint `https://generativelanguage.googleapis.com/v1beta/openai/` through the existing `openai` SDK, key env var name `GEMINI_API_KEY`. Google documents this endpoint as beta (https://aistudio.google.com/docs/openai); free-tier terms: https://aistudio.google.com/docs/terms.
 - Mode detection (`agent/modes.py`, used by `dradar init` and `doctor`): reports whether the env var names `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY` and `GEMINI_API_KEY` are set (never their values, never a scan of the environment); the local Ollama probe lives in `llm.py`; AI apps are found by PATH only (`shutil.which`). delta-radar never reads `~/.claude`, `~/.codex`, `~/.gemini`, `~/.agents` or any app config, never spawns an AI app, and never writes into another app's config.

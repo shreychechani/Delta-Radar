@@ -161,6 +161,14 @@ def _same(a: Path, b: Path) -> bool:
         return False
 
 
+def _is_ai_app(folder: Path, home: Path) -> bool:
+    """A folder named like an AI app's, or anything inside an AI app's folder in home."""
+    # Only the folders in home count below them: <project>/.claude/worktrees/... is a project.
+    return folder.name.casefold() in AI_APP_DIRS or any(
+        _same(parent, home / name) for parent in (folder, *folder.parents) for name in AI_APP_DIRS
+    )
+
+
 def _checked(root: Path) -> Path:
     """The real folder behind root, or ScanError if it is not one we may scan."""
     root = Path(os.path.realpath(root))  # resolve() raises on a link loop before 3.13
@@ -169,10 +177,7 @@ def _checked(root: Path) -> Path:
     home = Path(os.path.realpath(Path.home()))
     if any(_same(root, folder) for folder in (home, *home.parents)):
         raise ScanError("Run this inside a project folder, not your home folder.")
-    # Only the folders in home: <project>/.claude/worktrees/... is a project.
-    if root.name.casefold() in AI_APP_DIRS or any(
-        _same(folder, home / name) for folder in (root, *root.parents) for name in AI_APP_DIRS
-    ):
+    if _is_ai_app(root, home):
         raise ScanError("This is an AI app's folder. Run this inside a project folder.")
     return root
 
