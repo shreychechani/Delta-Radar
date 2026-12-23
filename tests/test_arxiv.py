@@ -14,7 +14,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from delta_radar.sources import arxiv, base
-from delta_radar.sources.arxiv import ArxivSource, parse_feed, split_id
+from delta_radar.sources.arxiv import ArxivSource, parse_feed, seed_id, split_id
 from delta_radar.sources.base import Source, SourceError, load_source
 from delta_radar.sources.limiter import RateLimiter
 
@@ -180,6 +180,51 @@ def test_split_id_never_raises(text):
 
 
 # --- parse_feed ---
+
+# --- seed_id ---
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("2106.09685", "2106.09685"),
+        ("arXiv:2106.09685v3", "2106.09685"),
+        ("https://arxiv.org/abs/2106.09685v2", "2106.09685"),
+        ("0704.0001", "0704.0001"),
+        ("2412.12345", "2412.12345"),
+        ("hep-th/9901001", "hep-th/9901001"),
+        ("math.GT/0309136", "math.GT/0309136"),
+        ("cs/0512001v1", "cs/0512001"),
+        ("supr-con/9609004", "supr-con/9609004"),
+        ("2100.09685", None),
+        ("2113.09685", None),
+        ("hep-th/9913001", None),
+        ("hep-th/9900001", None),
+        ("src/1234567", None),
+        ("src.GT/0309136", None),
+        ("not an id", None),
+        ("", None),
+    ],
+)
+def test_seed_id(text, expected):
+    assert seed_id(text) == expected
+
+
+def test_every_archive_is_known():
+    names = (
+        "astro-ph cond-mat cs gr-qc hep-ex hep-lat hep-ph hep-th math math-ph nlin nucl-ex "
+        "nucl-th physics q-bio quant-ph acc-phys adap-org alg-geom ao-sci atom-ph bayes-an "
+        "chao-dyn chem-ph cmp-lg comp-gas dg-ga funct-an mtrl-th patt-sol plasm-ph q-alg "
+        "solv-int supr-con"
+    )
+    for name in names.split():
+        assert seed_id(f"{name}/9901001") == f"{name}/9901001"
+
+
+@given(st.text(max_size=60))
+def test_seed_id_gives_only_what_it_accepts_again(text):
+    found = seed_id(text)
+    assert found is None or seed_id(found) == found
 
 
 def test_recorded_ids():

@@ -197,6 +197,18 @@ Used for notes now, for `dradar ask` in 6.3, and in 6.1 to check host-written se
 
 Repeat the pass until nothing changes. Each pass only deletes, apart from rule b, which settles at once, so this always ends.
 
+**Changes made while building (all but the second delete more):**
+- Private names come out after the code-line check, and a token the shape rules delete goes whole.
+- Rule f matches a key beginning after any non-alphanumeric character. Rule g looks for a 12+ hex run inside a token, in either case. A token with a stray backtick is deleted.
+- Tabs become 4 spaces. Text that still changes after 10 passes becomes empty.
+
+**Added after review:**
+- A backtick is left where inline code, a fence or a key block was deleted, and beside a kept term that touches a word, so nothing is glued together. Key blocks and fences are marked first and become backticks after inline code is paired.
+- A private name is split at separators and camel-case humps and matched with any or no separators; the public-term check ignores them too.
+- A fence still open at the end, after one that began inside a sentence, deletes from that first one. Backticks pair only within a paragraph; a paragraph with an unpaired run loses everything from its first run to its last.
+- After `password passwd pass pwd secret token api key` (also `api_key`, `api-key`) followed by `:` or `=`, or `bearer` followed by those or a space, the rest of the line goes.
+- Code lines also cover `import a, b`, a trailing comment, `for x in y:`, any of these after quote or list marks, and org `#+begin_src` blocks.
+
 **Known limits, written in the module docstring:** a code name that is one plain lower-case word, or words joined by hyphens, looks like English and stays. Callers pass the profile name and folder name as `private` for that reason. A private name that is itself a technique word (a folder called `reranking`) also stays, because it identifies nothing.
 
 **Tests:** properties: redacting twice equals once; generated snake_case, camelCase, PascalCase, CONSTANT_CASE and dotted names never survive inside a sentence; the same for POSIX, `~`, relative and Windows paths, emails, URLs and fake keys in each shape of rule f; **every name and alias in the taxonomy comes back unchanged**; plain lower-case words come back unchanged (lines starting with `import` or `from` excepted, since they look like code). Examples for each rule, `src/1234567` (deleted) and `hep-th/9901001` (kept as an ID), `scRNA-seq`, `GPT-4o`, `Llama-3.1-8B`, `bge-small-en-v1.5`, `U.S.`, a pasted traceback, an unclosed fence, and a private name in another case.

@@ -37,6 +37,45 @@ _ID = re.compile(
     r"(?:v([1-9]\d{0,3}))?",
     re.ASCII,
 )
+# https://arxiv.org/archive, the archives that old identifiers were issued in
+_ARCHIVES = frozenset(
+    [
+        "astro-ph",
+        "cond-mat",
+        "cs",
+        "gr-qc",
+        "hep-ex",
+        "hep-lat",
+        "hep-ph",
+        "hep-th",
+        "math",
+        "math-ph",
+        "nlin",
+        "nucl-ex",
+        "nucl-th",
+        "physics",
+        "q-bio",
+        "quant-ph",
+        "acc-phys",
+        "adap-org",
+        "alg-geom",
+        "ao-sci",
+        "atom-ph",
+        "bayes-an",
+        "chao-dyn",
+        "chem-ph",
+        "cmp-lg",
+        "comp-gas",
+        "dg-ga",
+        "funct-an",
+        "mtrl-th",
+        "patt-sol",
+        "plasm-ph",
+        "q-alg",
+        "solv-int",
+        "supr-con",
+    ]
+)
 _WORD = re.compile(r"[^\W_]+(?:-[^\W_]+)*")
 
 _NOT_ACCEPTED = "arXiv did not accept the request."
@@ -55,6 +94,21 @@ def split_id(text: str) -> tuple[str, int | None] | None:
         return None
     base_id, version = match.groups()
     return base_id, None if version is None else int(version)
+
+
+def seed_id(text: str) -> str | None:
+    """split_id for text the user wrote: only an ID that can exist, without its version.
+
+    https://info.arxiv.org/help/arxiv_identifier.html
+    """
+    found = split_id(text)
+    if found is None:
+        return None
+    base_id = found[0]
+    archive, slash, number = base_id.rpartition("/")
+    if slash and archive.partition(".")[0] not in _ARCHIVES:
+        return None
+    return base_id if "01" <= number[2:4] <= "12" else None  # both forms are YYMM...
 
 
 class FeedPage(NamedTuple):
