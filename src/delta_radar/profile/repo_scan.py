@@ -1,6 +1,6 @@
 """Which techniques a project's files show.
 
-The folder is untrusted. Nothing in it is run, links are not followed, and hidden folders
+The folder is untrusted. Nothing in it is run or installed, links are not followed, and hidden folders
 (AI-app folders, .git, .env) are never opened. Only strings from our own technique list
 come out: names found in the project are compared in memory and never kept.
 """
@@ -10,6 +10,7 @@ import json
 import os
 import re
 import stat
+import tomllib
 import warnings
 from collections import Counter
 from collections.abc import Collection, Iterable, Iterator
@@ -48,7 +49,7 @@ _PRIVATE_NAME = re.compile(
     r"|id_(?:rsa|dsa|ecdsa|ed25519)|service[_.-]?account",
     re.IGNORECASE,
 )
-_SKIP_FILE = re.compile(r"test_.*\.py|.*\.d\.ts|.*\.min\.js|.*\.lock|package-lock\.json|pnpm-lock\.yaml")  # fmt: skip
+_SKIP_FILE = re.compile(r"test_.*\.py|.*\.d\.ts|.*\.min\.js|.*\.lock|package-lock\.json|pnpm-lock\.yaml|mcp\.json|claude_desktop_config\.json")  # fmt: skip
 _SUFFIXES = frozenset(
     [
         ".py",
@@ -70,13 +71,38 @@ _SUFFIXES = frozenset(
 _READMES = frozenset({"README", "README.md", "README.rst", "README.txt"})
 _MAX_ENTRIES = 100_000
 _MAX_FILES = 3_000
-_MAX_BYTES = {".py": 1_000_000, ".ipynb": 5_000_000}
+_CONFIG_SUFFIXES = frozenset([".yaml", ".yml", ".toml", ".json", ".cfg", ".ini"])
+# How a file is read. The first three kinds say which Python packages the project declares.
+_PYTHON_DEPS = frozenset(["requirements", "toml", "conda"])
+# tomllib takes quadratic time on long dotted keys on some Pythons we support, so TOML gets
+# less to read than other files, and no line with that many dots. A key can't span lines.
+_MAX_TOML_DOTS = 1_000
+_MAX_BYTES = {
+    "requirements": 1_000_000,
+    "toml": 64 * 1024,
+    "conda": 1_000_000,
+    "npm": 1_000_000,
+    "python": 1_000_000,
+    "notebook": 5_000_000,
+    "javascript": 1_000_000,
+    "config": 64 * 1024,
+    "readme": 1_000_000,
+}
+_README_CHARS = 20_000
 
 _MODEL_TEXT = re.compile(r"[A-Za-z0-9][\w./:-]{1,99}")
 _IMPORT_LINE = re.compile(
     r"^[ \t]*(?:from[ \t]+([\w.]+)[ \t]+import\b|import[ \t]+([^#\n\r;]+))", re.MULTILINE
 )
 _WORD = re.compile(r"[A-Za-z_]\w*")
+_CONFIG_WORD = re.compile(r"[\w./:-]+")
+# Used with match() on one line or one string at a time, so they can't backtrack for long.
+_REQUIREMENT = re.compile(r"\s*([A-Za-z0-9][\w.-]*)")
+_CONDA_LINE = re.compile(r"\s*-\s*(?:[\w.-]+::)?([A-Za-z0-9][\w.-]*)")
+# No two \s* may meet: that would take quadratic time on a long run of spaces.
+_JS_IMPORT = re.compile(r"""\b(?:from\s*|import\s*(?:\(\s*)?|require\s*\(\s*)["']([^"'\s]+)["']""")
+_FENCE = re.compile(r"\s*(```+(?=[^`]*$)|~~~+)")
+_HTML_TAG = re.compile(r"</?[A-Za-z!][^<>]*>")
 
 _Found = tuple[str, Kind, str]
 """(slug, kind, term)"""
@@ -151,8 +177,9 @@ def _checked(root: Path) -> Path:
     return root
 
 
-def _walk(root: Path) -> tuple[list[Path], set[str], bool]:
-    """The files to read, the names a local import could mean, and whether that is all."""
+def _walk(root: Path) -> tuple[Path, list[tuple[str, ...]], set[str], bool]:
+    """The real root, the files to read below it, the names a local import could mean, and
+    whether that is all."""
     root = _checked(root)
     unlisted: list[str] = []
     found: list[tuple[str, ...]] = []
@@ -199,14 +226,13 @@ def _walk(root: Path) -> tuple[list[Path], set[str], bool]:
     if os.fspath(root) in unlisted:  # an unreadable folder further down is only skipped
         raise ScanError("This folder can't be read.")
     found.sort(key=lambda parts: (len(parts), parts))
-    files = [root.joinpath(*parts) for parts in found[:_MAX_FILES]]
-    return files, local, complete and len(found) <= _MAX_FILES
+    return root, found[:_MAX_FILES], local, complete and len(found) <= _MAX_FILES
 
 
 def project_files(root: Path) -> tuple[list[Path], bool]:
     """The files worth reading, shallowest first. False if a limit cut the list short."""
-    files, _, complete = _walk(root)
-    return files, complete
+    root, found, _, complete = _walk(root)
+    return [root.joinpath(*parts) for parts in found], complete
 
 
 def _open_flags(path: str, flags: int) -> int:
@@ -232,9 +258,23 @@ def _as_import(name: str, taxonomy: Taxonomy, local: Collection[str]) -> Iterato
             yield slug, "import", normalize_package(name)
 
 
+def _declares(name: str, taxonomy: Taxonomy) -> Iterator[_Found]:
+    for slug in taxonomy.for_package(name):
+        yield slug, "declared", name
+
+
 def _as_symbol(name: str, taxonomy: Taxonomy) -> Iterator[_Found]:
     for slug in taxonomy.for_symbol(name):
         yield slug, "symbol", name
+
+
+def _as_model(text: str, taxonomy: Taxonomy) -> Iterator[_Found]:
+    if _MODEL_TEXT.fullmatch(text) and any(c.isdigit() or c in "-/" for c in text):
+        model = taxonomy.for_model(text)
+        if model:
+            start, slugs = model
+            for slug in slugs:
+                yield slug, "model", start
 
 
 def _from_tree(tree: ast.Module, taxonomy: Taxonomy, local: Collection[str]) -> Iterator[_Found]:
@@ -262,12 +302,7 @@ def _from_tree(tree: ast.Module, taxonomy: Taxonomy, local: Collection[str]) -> 
             case ast.ClassDef() | ast.FunctionDef() | ast.AsyncFunctionDef():
                 symbols.append(node.name)
             case ast.Constant(value=str(text)):
-                if _MODEL_TEXT.fullmatch(text) and any(c.isdigit() or c in "-/" for c in text):
-                    model = taxonomy.for_model(text)
-                    if model:
-                        start, slugs = model
-                        for slug in slugs:
-                            yield slug, "model", start
+                yield from _as_model(text, taxonomy)
         for name in packages:
             yield from _as_import(name, taxonomy, local)
         for name in symbols:
@@ -314,31 +349,178 @@ def _cells(data: bytes) -> Iterable[str]:
             yield "\n".join(line for line in source.split("\n") if not line.startswith(("%", "!")))
 
 
-def _from_file(data: bytes, suffix: str, taxonomy: Taxonomy, local: set[str]) -> set[_Found]:
-    if suffix == ".py":
-        return _from_python(data, taxonomy, local)
-    found: set[_Found] = set()
+def _from_notebook(data: bytes, taxonomy: Taxonomy, local: Collection[str]) -> Iterator[_Found]:
     for code in _cells(data):
         source = code.encode("utf-8", "replace")
-        if len(source) <= _MAX_BYTES[".py"]:  # no more for the parser than a .py file gets
-            found |= _from_python(source, taxonomy, local)
-    return found
+        if len(source) <= _MAX_BYTES["python"]:  # no more for the parser than a .py file gets
+            yield from _from_python(source, taxonomy, local)
+
+
+def _text(data: bytes) -> str:
+    return data.decode("utf-8-sig", "replace")
+
+
+def _table(value: object) -> dict[str, object]:
+    """The value if it is a table, so that an odd type reads as an empty one."""
+    return value if isinstance(value, dict) else {}
+
+
+def _toml_names(data: bytes) -> Iterator[str]:
+    """Dependency names in a pyproject.toml or Pipfile."""
+    text = _text(data)
+    if any(line.count(".") > _MAX_TOML_DOTS for line in text.split("\n")):
+        return
+    try:
+        document = tomllib.loads(text)
+    except Exception:  # whatever the parser makes of a broken file, it is skipped
+        return
+    project = _table(document.get("project"))
+    lists = [
+        project.get("dependencies"),
+        *_table(project.get("optional-dependencies")).values(),
+        *_table(document.get("dependency-groups")).values(),
+    ]
+    for requirements in lists:
+        for requirement in requirements if isinstance(requirements, list) else []:
+            if isinstance(requirement, str) and (match := _REQUIREMENT.match(requirement)):
+                yield match[1]
+    poetry = _table(_table(document.get("tool")).get("poetry"))
+    yield from _table(document.get("packages"))  # Pipfile
+    yield from _table(poetry.get("dependencies"))
+    for group in _table(poetry.get("group")).values():
+        yield from _table(_table(group).get("dependencies"))
+
+
+def _declared_names(data: bytes, kind: str) -> set[str]:
+    """The normalised Python package names a dependency file declares. Kept in memory only."""
+    if kind == "toml":
+        names = _toml_names(data)
+    else:
+        line_start = _REQUIREMENT if kind == "requirements" else _CONDA_LINE
+        names = (match[1] for line in _text(data).splitlines() if (match := line_start.match(line)))
+    return {normalize_package(name) for name in names}
+
+
+def _from_npm(data: bytes, taxonomy: Taxonomy) -> Iterator[_Found]:
+    """package.json."""
+    try:
+        document = _table(json.loads(data))
+    except (ValueError, RecursionError, MemoryError):
+        return
+    for section in (
+        "dependencies",
+        "devDependencies",
+        "peerDependencies",
+        "optionalDependencies",
+    ):
+        for name in _table(document.get(section)):
+            for slug in taxonomy.for_npm(name):
+                yield slug, "declared", name
+
+
+def _from_javascript(data: bytes, taxonomy: Taxonomy) -> Iterator[_Found]:
+    text = _text(data)
+    for match in _JS_IMPORT.finditer(text):
+        path = match[1]
+        if path.startswith((".", "/")):  # a file of the project
+            continue
+        name = "/".join(path.split("/")[: 2 if path.startswith("@") else 1])
+        for slug in taxonomy.for_npm(name):
+            yield slug, "import", name
+    for word in set(_WORD.findall(text)):
+        yield from _as_symbol(word, taxonomy)
+
+
+def _from_config(data: bytes, taxonomy: Taxonomy) -> Iterator[_Found]:
+    """Read as plain words: real configs use anchors, tags and templates a parser refuses."""
+    text = _text(data)
+    for word in set(_WORD.findall(text)):
+        yield from _as_symbol(word, taxonomy)
+    for word in set(_CONFIG_WORD.findall(text)):
+        yield from _as_model(word, taxonomy)
+
+
+def _prose(readme: str) -> str:
+    """The README without fenced code and HTML tags."""
+    kept: list[str] = []
+    fence = ""
+    for line in readme.split("\n"):
+        if fence:
+            if line.lstrip().startswith(fence):
+                fence = ""
+        elif match := _FENCE.match(line):
+            fence = match[1]
+        else:
+            kept.append(line)
+    return _HTML_TAG.sub(" ", "\n".join(kept))
+
+
+def _from_readme(data: bytes, taxonomy: Taxonomy) -> Iterator[_Found]:
+    for slug in taxonomy.mentions(_prose(_text(data)[:_README_CHARS])):
+        yield slug, "readme", "README"
+
+
+def _reader(parts: tuple[str, ...]) -> str:
+    """How to read a file the walk listed."""
+    name = parts[-1]
+    suffix = os.path.splitext(name)[1].lower()
+    if len(parts) == 1 and name in _READMES:
+        return "readme"
+    if suffix == ".txt":  # the walk lists no other .txt files
+        return "requirements"
+    if name in ("pyproject.toml", "Pipfile"):
+        return "toml"
+    if name in ("environment.yml", "environment.yaml"):
+        return "conda"
+    if name == "package.json":
+        return "npm"
+    if suffix in _CONFIG_SUFFIXES:
+        return "config"
+    return {".py": "python", ".ipynb": "notebook"}.get(suffix, "javascript")
+
+
+def _from_file(data: bytes, kind: str, taxonomy: Taxonomy, local: set[str]) -> Iterable[_Found]:
+    """What a file shows, unless it is a Python dependency file."""
+    match kind:
+        case "python":
+            return _from_python(data, taxonomy, local)
+        case "notebook":
+            return _from_notebook(data, taxonomy, local)
+        case "npm":
+            return _from_npm(data, taxonomy)
+        case "javascript":
+            return _from_javascript(data, taxonomy)
+        case "readme":
+            return _from_readme(data, taxonomy)
+    return _from_config(data, taxonomy)
+
+
+def _contents(root: Path, files: Iterable[tuple[str, ...]]) -> Iterator[tuple[str, bytes]]:
+    """(kind, bytes) of each file that can be read within the limit for its kind."""
+    for parts in files:
+        kind = _reader(parts)
+        data = _read(root.joinpath(*parts), _MAX_BYTES[kind])
+        if data is not None:
+            yield kind, data
 
 
 def scan_repo(root: Path, taxonomy: Taxonomy) -> RepoScan:
-    """Read the project's Python and notebooks and count the files that show each term."""
-    paths, local, complete = _walk(root)
-    counts: Counter[_Found] = Counter()
+    """Read the project's files and count the ones that show each term."""
+    root, found, local, complete = _walk(root)
+    counts: Counter[_Found] = Counter()  # each file adds a set, so it counts once per term
     files = 0
-    for path in paths:
-        suffix = path.suffix.lower()
-        if suffix not in _MAX_BYTES:
-            continue
-        data = _read(path, _MAX_BYTES[suffix])
-        if data is None:
-            continue
+    declared: set[str] = set()
+    # Dependency files first: the Python reader needs every declared name.
+    for kind, data in _contents(root, (p for p in found if _reader(p) in _PYTHON_DEPS)):
         files += 1
-        counts.update(_from_file(data, suffix, taxonomy, local))  # a set: once per file
+        names = _declared_names(data, kind)
+        declared |= names
+        counts.update({hit for name in names for hit in _declares(name, taxonomy)})
+    # A declared name is a package, even if the project has a file or folder of that name.
+    local = {name for name in local if normalize_package(name) not in declared}
+    for kind, data in _contents(root, (p for p in found if _reader(p) not in _PYTHON_DEPS)):
+        files += 1
+        counts.update(set(_from_file(data, kind, taxonomy, local)))
     hits = tuple(
         Hit(slug=slug, kind=kind, term=term, files=count)
         for (slug, kind, term), count in sorted(counts.items())

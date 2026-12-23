@@ -30,7 +30,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] 2.1b `techniques.yaml` — done (reviewer APPROVE; security gate green)
 - [x] 2.5a `redact.py` — done (reviewer blocker fixed, APPROVE; security gate green). Known leaks are listed in the redact.py docstring; `dradar profile` must show the user what is left.
 - [x] 2.2a `repo_scan.py`: safe file walk, Python, notebooks — done (reviewer findings fixed; security gate green)
-- [ ] 2.2b `repo_scan.py`: dependency files, configs, JS/TS, README
+- [x] 2.2b `repo_scan.py`: dependency files, configs, JS/TS, README — done (reviewer APPROVE; security gate green)
 - [ ] 2.3a `profile/model.py`, `profile/notes.py`
 - [ ] 2.3b `profile/seeds.py`, looking up papers by ID
 - [ ] 2.3c `profile/build.py`: weights, and what may leave the machine

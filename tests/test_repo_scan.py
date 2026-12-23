@@ -351,7 +351,8 @@ def test_skipped_folders(root: Path, folder: str):
 @pytest.mark.parametrize(
     "name",
     [".env", ".hidden.py", "test_a.py", "a.d.ts", "a.min.js", "a.lock", "package-lock.json",
-     "pnpm-lock.yaml", "SECRETS.yaml", "credentials.json", "passwd.py", "my_private.toml"],
+     "pnpm-lock.yaml", "SECRETS.yaml", "credentials.json", "passwd.py", "my_private.toml",
+     "mcp.json", "claude_desktop_config.json"],
 )  # fmt: skip
 def test_skipped_files(root: Path, name: str):
     write(root, name, "CrossEncoder")
