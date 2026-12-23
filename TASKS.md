@@ -34,7 +34,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [ ] 2.3a `profile/model.py`, `profile/notes.py`
 - [ ] 2.3b `profile/seeds.py`, looking up papers by ID
 - [ ] 2.3c `profile/build.py`: weights, and what may leave the machine
-- [ ] 2.4a `agent/modes.py`, writing `config.toml`
+- [x] 2.4a `agent/modes.py`, writing `config.toml` — done (reviewer finding fixed, APPROVE; security gate green)
 - [ ] 2.4b `dradar init`
 - [ ] 2.4c `dradar profile`; seeds in `dradar fetch`
 - [ ] 2.5b No-leak test on a sample repo; audit-hook test

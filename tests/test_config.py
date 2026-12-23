@@ -197,6 +197,23 @@ def test_login_token_names_are_refused(tmp_path, name):
     assert "login token" in error_for(tmp_path, llm_toml(body))
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "ANTHROPIC_ADMIN_KEY",
+        "OPENAI_ADMIN_KEY",
+        "ADMIN_KEY",
+        "ANTHROPIC_ADMIN_API_KEY",
+        "OPENAI_ADMIN_KEY_2",
+        "ADMIN_API_KEY",
+    ],
+)
+def test_admin_key_names_are_refused(tmp_path, name):
+    body = f'provider = "anthropic"\napi_key_env = "{name}"'
+    message = error_for(tmp_path, llm_toml(body))
+    assert "names an admin key; delta-radar only uses normal API keys" in message
+
+
 @pytest.mark.parametrize("name", ["HF_TOKEN", "MY_API_TOKEN", "XAUTH_TOKEN"])
 def test_other_token_names_are_allowed(name):
     assert LLMConfig(provider="anthropic", api_key_env=name).key_env == name

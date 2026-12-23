@@ -337,12 +337,16 @@ class LLM:
         if isinstance(error, (sdk.AuthenticationError, sdk.PermissionDeniedError)):
             return f"{provider} refused the key in {_shown(self._config.key_env or '')}."
         if isinstance(error, sdk.NotFoundError):
+            if provider == "ollama":
+                return f"Ollama has no model called {model}. Run: ollama pull {model}"
             return f"{provider} has no model called {model}."
         if isinstance(error, sdk.RateLimitError):
             return f"{provider} rate limit reached. Try again later."
         if isinstance(error, sdk.APIConnectionError):
             if provider == "ollama":
-                return "Ollama isn't running on this machine."
+                if is_loopback(urlsplit(self._config.url).hostname or ""):
+                    return "Ollama isn't running on this machine."
+                return "The Ollama server in config.toml did not answer."
             return f"Could not reach {provider}."
         if isinstance(error, sdk.APIStatusError):
             return f"{provider} returned HTTP {getattr(error, 'status_code', 'error')}."
@@ -365,6 +369,13 @@ class LLM:
 
 class _Model(BaseModel):
     name: str
+    remote_host: str | None = None
+
+    @property
+    def is_cloud(self) -> bool:
+        """Listed by the local server but run elsewhere (https://docs.ollama.com/api/tags)."""
+        tag = self.name.rpartition(":")[2] if ":" in self.name else ""
+        return bool(self.remote_host) or tag == "cloud" or tag.endswith("-cloud")
 
 
 class _Tags(BaseModel):
@@ -372,7 +383,7 @@ class _Tags(BaseModel):
 
 
 def ollama_models(http_client: httpx2.Client | None = None) -> list[str] | None:
-    """The models of the Ollama running on this machine, or None if none answers."""
+    """The models that run in this machine's Ollama, or None if no Ollama answers."""
     # trust_env=False: a proxy from the environment has no business with a local probe.
     client = httpx2.Client(trust_env=False) if http_client is None else http_client
     try:
@@ -380,7 +391,8 @@ def ollama_models(http_client: httpx2.Client | None = None) -> list[str] | None:
             "http://localhost:11434/api/tags", timeout=0.5, follow_redirects=False
         )
         response.raise_for_status()
-        return [model.name for model in _Tags.model_validate_json(response.content).models]
+        models = _Tags.model_validate_json(response.content).models
+        return [model.name for model in models if not model.is_cloud]
     except (httpx2.HTTPError, ValueError):
         return None
     finally:
