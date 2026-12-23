@@ -8,7 +8,7 @@ import io
 import logging
 import re
 from collections.abc import Iterator, Sequence
-from contextlib import nullcontext
+from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, NamedTuple
 
@@ -27,6 +27,7 @@ MAX_RESULTS = 30_000  # arXiv's cap per query
 
 _SEARCH_WORDS = 12
 _SEARCH_LIMIT = 200
+_IDS_PER_REQUEST = 100
 _WAITS = (10, 30, 60)  # before tries 2, 3 and 4
 _MAX_RETRY_AFTER = 120
 _MAX_BYTES = 50_000_000  # of one unpacked answer
@@ -97,18 +98,27 @@ def split_id(text: str) -> tuple[str, int | None] | None:
 
 
 def seed_id(text: str) -> str | None:
-    """split_id for text the user wrote: only an ID that can exist, without its version.
+    """split_id for text the user wrote: only an ID that can exist, as arXiv answers it.
 
+    No version, and no subject class on an old ID (math.GT/0309136 is math/0309136).
     https://info.arxiv.org/help/arxiv_identifier.html
     """
     found = split_id(text)
     if found is None:
         return None
-    base_id = found[0]
-    archive, slash, number = base_id.rpartition("/")
-    if slash and archive.partition(".")[0] not in _ARCHIVES:
+    archive, slash, number = found[0].rpartition("/")
+    archive = archive.partition(".")[0]
+    if slash and archive not in _ARCHIVES:
         return None
-    return base_id if "01" <= number[2:4] <= "12" else None  # both forms are YYMM...
+    yymm, sequence = number[:4], number[5:]
+    if not "01" <= yymm[2:] <= "12":
+        return None
+    if slash:
+        return f"{archive}/{number}"
+    # The new scheme started in 0704, with 4 digits after the dot, and 5 from 1501.
+    if yymm < "0704" or len(sequence) != (4 if yymm < "1501" else 5):
+        return None
+    return number
 
 
 class FeedPage(NamedTuple):
@@ -280,11 +290,34 @@ class ArxivSource:
             f"{terms} AND {_submitted(first, last)}", "relevance", "descending", limit
         )
 
+    def by_ids(self, ids: Sequence[str]) -> Iterator[Paper]:
+        """The latest version of each of these papers; an ID arXiv doesn't know gives none.
+
+        The IDs must be as seed_id returns them: one bad ID can make arXiv refuse them all.
+        """
+        wanted = list(dict.fromkeys(ids))
+        if any(seed_id(item) != item for item in wanted):
+            raise ValueError("use arXiv IDs without a version, such as 2106.09685")
+        if not wanted:
+            return
+        with self._open() as client:
+            for first in range(0, len(wanted), _IDS_PER_REQUEST):
+                batch = wanted[first : first + _IDS_PER_REQUEST]
+                params = {
+                    "id_list": ",".join(batch),
+                    "start": "0",
+                    "max_results": str(len(batch)),
+                }
+                page = self._request(client, params, 0)
+                yield from (paper for paper in page.papers if paper.id in batch)
+
+    def _open(self) -> AbstractContextManager[httpx2.Client]:
+        return base.make_client() if self._client is None else nullcontext(self._client)
+
     def _pages(
         self, query: str, sort_by: str, sort_order: str, limit: int | None = None
     ) -> Iterator[Paper]:
-        opened = base.make_client() if self._client is None else nullcontext(self._client)
-        with opened as client:
+        with self._open() as client:
             start = 0
             while True:
                 size = PAGE_SIZE if limit is None else min(PAGE_SIZE, limit - start)

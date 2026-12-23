@@ -18,16 +18,22 @@ def paper_id(day: date) -> str:
     return f"2611.{day.toordinal() % 100_000:05d}"
 
 
-def _feed(day: date, category: str) -> bytes:
+def _entry(found: str, title: str, day: date, category: str) -> str:
+    return (
+        f"<entry><id>http://arxiv.org/abs/{found}v1</id><title>{title}</title>"
+        f"<summary>An abstract.</summary><published>{day}T10:00:00Z</published>"
+        f'<category term="{category}"/><arxiv:primary_category term="{category}"/>'
+        "<author><name>Ada Lovelace</name></author></entry>"
+    )
+
+
+def _feed(*entries: str) -> bytes:
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<feed xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" '
         'xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns="http://www.w3.org/2005/Atom">'
-        "<opensearch:totalResults>1</opensearch:totalResults>"
-        f"<entry><id>http://arxiv.org/abs/{paper_id(day)}v1</id><title>Paper of {day}</title>"
-        f"<summary>An abstract.</summary><published>{day}T10:00:00Z</published>"
-        f'<category term="{category}"/><arxiv:primary_category term="{category}"/>'
-        "<author><name>Ada Lovelace</name></author></entry></feed>"
+        f"<opensearch:totalResults>{len(entries)}</opensearch:totalResults>"
+        f"{''.join(entries)}</feed>"
     ).encode()
 
 
@@ -38,11 +44,22 @@ class FakeNet:
         self.requests: list[httpx2.Request] = []
         self.arxiv_down: set[date] = set()
         self.hf_down = False
+        self.ids_down = False
+        self.unknown: set[str] = set()  # IDs arXiv has no paper for
         self.files: dict[str, bytes] = {}  # model files served by name
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
         params = request.url.params
+        if request.url.host == "export.arxiv.org" and "id_list" in params:
+            if self.ids_down:
+                return httpx2.Response(403)
+            entries = [
+                _entry(found, f"Seed {found}", date(2021, 6, 17), "cs.CL")
+                for found in params["id_list"].split(",")
+                if found not in self.unknown
+            ]
+            return httpx2.Response(200, content=_feed(*entries))
         if request.url.host == "export.arxiv.org":
             query = params["search_query"]
             found = re.search(r"submittedDate:\[(\d{8})", query)
@@ -51,7 +68,9 @@ class FakeNet:
             if day in self.arxiv_down:
                 return httpx2.Response(403)  # no retries
             category = re.findall(r"cat:([\w.-]+)", query)
-            return httpx2.Response(200, content=_feed(day, category[0] if category else "cs.LG"))
+            listed = category[0] if category else "cs.LG"
+            entry = _entry(paper_id(day), f"Paper of {day}", day, listed)
+            return httpx2.Response(200, content=_feed(entry))
         if request.url.path == "/api/daily_papers":
             if self.hf_down:
                 return httpx2.Response(500)

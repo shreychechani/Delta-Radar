@@ -142,7 +142,7 @@ def test_private_names_never_survive_as_words(text: str):
         ("see 2106.09685v3.", "see arXiv:2106.09685."),
         ("see (https://arxiv.org/abs/2106.09685v2)!", "see (arXiv:2106.09685)!"),
         ("see hep-th/9901001 too", "see arXiv:hep-th/9901001 too"),
-        ("see math.GT/0309136", "see arXiv:math.GT/0309136"),
+        ("see math.GT/0309136", "see arXiv:math/0309136"),
         ("see src/1234567 too", "see too"),
         ("see hep-th/9913001 too", "see too"),
         ("run it with --verbose now", "run it with now"),

@@ -284,6 +284,15 @@ class Store:
         )
         return [PaperText(*row) for row in rows]
 
+    def papers_by_id(self, ids: Sequence[str]) -> dict[str, PaperText]:
+        """The stored papers among these IDs."""
+        rows = self._query(
+            "SELECT id, version, title, abstract FROM papers"
+            " WHERE id IN (SELECT value FROM json_each(?))",
+            (json.dumps(list(ids)),),
+        )
+        return {row[0]: PaperText(*row) for row in rows}
+
     def save_embeddings(self, model: str, rows: Sequence[tuple[PaperText, bytes]]) -> None:
         """Store vectors, skipping papers whose version, title or abstract changed meanwhile."""
         with self._transaction():

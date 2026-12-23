@@ -316,7 +316,12 @@ def file_names(*endings: str) -> st.SearchStrategy[str]:
 
 own_terms = st.from_regex(r"qx[a-z]{1,8}( [a-z]{2,8}){0,3}", fullmatch=True)
 terms = st.one_of(st.sampled_from(sorted(load_taxonomy().techniques)), own_terms)
-seed_ids = st.from_regex(r"[0-9]{2}(0[1-9]|1[0-2])\.[0-9]{4,5}|hep-th/99(0[1-9])[0-9]{3}", fullmatch=True)  # fmt: skip
+seed_ids = st.from_regex(
+    r"(07(0[4-9]|1[0-2])|(0[89]|1[0-4])(0[1-9]|1[0-2]))\.[0-9]{4}"  # 0704 to 1412
+    r"|(1[5-9]|[2-9][0-9])(0[1-9]|1[0-2])\.[0-9]{5}"
+    r"|hep-th/99(0[1-9])[0-9]{3}",
+    fullmatch=True,
+)
 
 profiles = st.builds(
     Profile,

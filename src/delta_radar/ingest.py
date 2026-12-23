@@ -5,8 +5,9 @@ the submission date. So each UTC day is asked for again until it has settled.
 """
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, time, timedelta
+from typing import NamedTuple
 
 from pydantic import BaseModel
 
@@ -19,6 +20,7 @@ from delta_radar.embed import (
     paper_text,
     to_blob,
 )
+from delta_radar.sources.arxiv import ArxivSource
 from delta_radar.sources.base import Paper, Source, SourceError, load_source
 from delta_radar.sources.hf_daily import HFDaily
 from delta_radar.store import FetchedDay, Store
@@ -32,6 +34,9 @@ _HF_WARNING = (
     "Hugging Face Daily Papers did not answer, so its votes and code links are missing for now."
 )
 
+_SEED_WARNING = "The seed papers could not be looked up. They are tried again with the next fetch."
+_MAX_NAMED = 5  # missing seeds named in warnings
+
 _log = logging.getLogger(__name__)
 
 
@@ -42,6 +47,12 @@ class FetchReport(BaseModel):
     embedded: int
     ready: int
     warnings: tuple[str, ...]
+
+
+class SeedReport(NamedTuple):
+    found: int
+    missing: tuple[str, ...]
+    """IDs arXiv has no paper for."""
 
 
 def _midnight(day: date) -> datetime:
@@ -123,6 +134,32 @@ def _read_hugging_face(
     return ()
 
 
+def fetch_seeds(store: Store, ids: Sequence[str], *, now: datetime) -> SeedReport:
+    """Ask arXiv for the seed papers the store doesn't have, and save them."""
+    wanted = list(dict.fromkeys(ids))
+    stored = store.papers_by_id(wanted)
+    absent = [item for item in wanted if item not in stored]
+    missing: tuple[str, ...] = ()
+    if absent:
+        papers = list(ArxivSource().by_ids(absent))
+        store.save_papers(papers, at=now)
+        found = {paper.id for paper in papers}
+        missing = tuple(item for item in absent if item not in found)
+    return SeedReport(len(wanted) - len(missing), missing)
+
+
+def _look_up_seeds(store: Store, ids: Sequence[str], now: datetime) -> tuple[str, ...]:
+    """fetch_seeds as warnings: a fetch never fails because of the seeds."""
+    try:
+        report = fetch_seeds(store, ids, now=now)
+    except SourceError:
+        return (_SEED_WARNING,)
+    return tuple(
+        f"arXiv has no paper {item}. Check the seeds in .delta/profile.yaml."
+        for item in report.missing[:_MAX_NAMED]
+    )
+
+
 def _prepare(store: Store, report: Progress) -> int:
     """A matching vector for every paper that has none. The model is loaded only for that."""
     total = store.count_to_embed(MODEL_ID)
@@ -150,6 +187,7 @@ def refresh(
     days: int,
     now: datetime,
     progress: Progress | None = None,
+    seeds: Sequence[str] = (),
 ) -> FetchReport:
     """Bring the last days of papers into the store, newest first.
 
@@ -160,6 +198,8 @@ def refresh(
     wanted_days = [today - timedelta(days=ago) for ago in range(days + 1)]
     new, updated = _fetch_papers(store, config, wanted_days, now, report)
     warnings = _read_hugging_face(store, wanted_days, now, report) if config.hf_daily else ()
+    if seeds:  # before the vectors are made, so that seeds get theirs
+        warnings += _look_up_seeds(store, seeds, now)
     embedded = _prepare(store, report)
     return FetchReport(
         days=days,

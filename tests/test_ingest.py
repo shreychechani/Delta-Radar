@@ -13,7 +13,9 @@ from hypothesis import strategies as st
 from delta_radar import ingest
 from delta_radar.config import Config
 from delta_radar.embed import MODEL_ID, EmbedError
-from delta_radar.ingest import FetchReport, needs_fetch, refresh
+from delta_radar.ingest import FetchReport, SeedReport, fetch_seeds, needs_fetch, refresh
+from delta_radar.profile.model import Profile
+from delta_radar.profile.seeds import read_seeds
 from delta_radar.sources.base import SourceError
 from delta_radar.store import FetchedDay, Store, StoreError
 
@@ -259,3 +261,84 @@ def test_a_damaged_fetch_record_is_a_store_error(store: Store, fetched_at: str):
 
     with pytest.raises(StoreError):
         store.fetched_days("arxiv", DAY)
+
+
+# --- seed papers ---
+
+SEED_WARNING = "The seed papers could not be looked up. They are tried again with the next fetch."
+
+
+def _missing(found: str) -> str:
+    return f"arXiv has no paper {found}. Check the seeds in .delta/profile.yaml."
+
+
+def _id_lists(net: FakeNet) -> list[str]:
+    return [r.url.params["id_list"] for r in net.requests if "id_list" in r.url.params]
+
+
+def test_seeds_are_saved_and_asked_for_only_once(store: Store, net: FakeNet):
+    report = fetch_seeds(store, ["2106.09685", "1706.03762"], now=NOW)
+
+    assert report == SeedReport(found=2, missing=())
+    assert set(store.papers_by_id(["2106.09685", "1706.03762"])) == {"2106.09685", "1706.03762"}
+    net.requests.clear()
+
+    assert fetch_seeds(store, ["1706.03762", "2106.09685"], now=NOW) == report
+    assert not net.requests
+
+
+def test_only_the_seeds_the_store_lacks_are_asked_for(store: Store, net: FakeNet):
+    fetch_seeds(store, ["2106.09685"], now=NOW)
+    net.requests.clear()
+    net.unknown = {"2106.99999"}
+
+    report = fetch_seeds(store, ["2106.09685", "2106.99999", "2106.99999"], now=NOW)
+
+    assert report == SeedReport(found=1, missing=("2106.99999",))
+    assert _id_lists(net) == ["2106.99999"]
+
+
+def test_refresh_gives_seeds_their_vectors(store: Store, net: FakeNet):
+    report = refresh(store, CONFIG, days=1, now=NOW, seeds=["2106.09685"])
+
+    assert (report.embedded, report.ready, report.warnings) == (3, 2, ())
+    assert store.count_to_embed(MODEL_ID) == 0
+
+
+def test_refresh_without_seeds_sends_no_id_list(store: Store, net: FakeNet):
+    refresh(store, CONFIG, days=1, now=NOW)
+    assert _id_lists(net) == []
+
+
+def test_refresh_names_the_first_five_missing_seeds(store: Store, net: FakeNet):
+    wanted = [f"2106.9999{n}" for n in range(7)]
+    net.unknown = set(wanted)
+
+    report = refresh(store, CONFIG, days=1, now=NOW, seeds=wanted)
+
+    assert report.warnings == tuple(map(_missing, wanted[:5]))
+
+
+def test_a_failed_seed_lookup_is_a_warning(store: Store, net: FakeNet):
+    net.ids_down = True
+
+    report = refresh(store, CONFIG, days=1, now=NOW, seeds=["2106.09685"])
+
+    assert report.warnings == (SEED_WARNING,)
+    assert report.new == report.embedded == 2
+
+
+def test_an_old_seed_with_a_subject_class_is_found_under_arxivs_name(
+    store: Store, net: FakeNet, tmp_path: Path
+):
+    profile = Profile(name="demo", seeds=("math.GT/0309136",))
+    wanted = read_seeds(tmp_path, profile).ids
+
+    report = fetch_seeds(store, wanted, now=NOW)
+
+    assert report == SeedReport(found=1, missing=())
+    assert _id_lists(net) == ["math/0309136"]  # FakeNet answers math/0309136v1
+    assert set(store.papers_by_id(wanted)) == {"math/0309136"}
+    net.requests.clear()
+    assert fetch_seeds(store, wanted, now=NOW) == report
+    assert not net.requests
