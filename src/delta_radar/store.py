@@ -275,6 +275,15 @@ class Store:
         )
         return [PaperText(*row) for row in rows]
 
+    def recent_texts(self, since: datetime, limit: int = 20_000) -> list[PaperText]:
+        """Papers published at or after since, newest first."""
+        rows = self._query(
+            "SELECT id, version, title, abstract FROM papers WHERE published >= ?"
+            " ORDER BY published DESC, id DESC LIMIT ?",
+            (_timestamp(since), limit),
+        )
+        return [PaperText(*row) for row in rows]
+
     def save_embeddings(self, model: str, rows: Sequence[tuple[PaperText, bytes]]) -> None:
         """Store vectors, skipping papers whose version, title or abstract changed meanwhile."""
         with self._transaction():

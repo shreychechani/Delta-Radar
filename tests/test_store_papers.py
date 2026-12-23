@@ -361,3 +361,17 @@ def test_a_version_1_database_upgrades_and_keeps_its_rows(
         assert _rows(new, "SELECT paper_id FROM cards") == [("2512.01234",)]
         assert _rows(new, "SELECT COUNT(*) FROM usage") == [(1,)]
         assert _rows(new, "SELECT name FROM sqlite_master WHERE name = 'papers_by_published'")
+
+
+def test_recent_texts_are_the_newest_first(store: Store):
+    days = {"2603.00001": 7, "2603.00002": 9, "2603.00003": 8}
+    papers = [
+        _paper(paper_id, published=datetime(2026, 3, day, tzinfo=UTC))
+        for paper_id, day in days.items()
+    ]
+    store.save_papers(papers, at=AT)
+    since = datetime(2026, 3, 8, tzinfo=UTC)
+    texts = store.recent_texts(since)
+    assert [text.paper_id for text in texts] == ["2603.00002", "2603.00003"]
+    assert texts[0] == PaperText("2603.00002", 2, "A title", "An abstract")
+    assert [text.paper_id for text in store.recent_texts(since, limit=1)] == ["2603.00002"]
