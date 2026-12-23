@@ -52,9 +52,9 @@ def needs_fetch(
     day: date, last: FetchedDay | None, now: datetime, *, trust_empty: bool = False
 ) -> bool:
     """Whether to ask for a UTC day again. An empty answer is believed only with trust_empty."""
-    if last is None:
+    if last is None or last.fetched_at > now:  # a time in the future is not trusted
         return True
-    if timedelta() <= now - last.fetched_at < RECHECK:  # a time in the future counts as old
+    if now - last.fetched_at < RECHECK:
         return False
     settled = last.fetched_at >= _midnight(day + timedelta(days=1)) + SETTLE
     return not (settled and (last.papers > 0 or trust_empty))

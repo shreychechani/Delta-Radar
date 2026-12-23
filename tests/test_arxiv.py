@@ -550,10 +550,10 @@ def test_other_answers_stop_at_once(status, content):
 @pytest.mark.parametrize(
     ("retry_after", "waits"),
     [
-        ("45", [45, 45, 60]),
-        ("9999", [120, 120, 120]),
-        ("9" * 5000, [120, 120, 120]),
-        ("1", [10, 30, 60]),
+        ("45", [45, 45, 60, 45]),
+        ("9999", [120, 120, 120, 120]),
+        ("9" * 5000, [120, 120, 120, 120]),
+        ("1", [10, 30, 60, 1]),
         ("Wed, 21 Oct 2026 07:28:00 GMT", [10, 30, 60]),
         ("-5", [10, 30, 60]),
     ],
@@ -589,3 +589,49 @@ def test_defaults(monkeypatch, tmp_path):
     assert len(clients) == 1
     assert clients[0].is_closed
     assert (tmp_path / ".cache/delta/arxiv-limit.db").is_file()
+
+
+# --- size limit and the last Retry-After ---
+
+
+def test_an_answer_over_the_size_limit_is_unreadable_and_not_retried(monkeypatch):
+    body = feed(entry())
+    monkeypatch.setattr(arxiv, "_MAX_BYTES", len(body) - 1)
+    server, limiter = Server(ok(body)), SpyLimiter()
+
+    with pytest.raises(SourceError) as raised:
+        fetch(source(server, limiter))
+
+    assert str(raised.value) == UNREADABLE
+    assert raised.value.__context__ is None
+    assert len(server.requests) == 1
+    assert limiter.back_offs == []
+
+
+def test_an_answer_of_exactly_the_size_limit_is_read(monkeypatch):
+    body = feed(entry())
+    monkeypatch.setattr(arxiv, "_MAX_BYTES", len(body))
+
+    assert len(fetch(source(Server(ok(body))))) == 1
+
+
+def test_the_last_retry_after_makes_the_next_command_wait(tmp_path):
+    now = [1000.0]
+    slept: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        now[0] += seconds
+
+    def limiter() -> RateLimiter:
+        return RateLimiter(tmp_path / "limit.db", 3.0, clock=lambda: now[0], sleep=sleep)
+
+    server = Server(httpx2.Response(429, headers={"Retry-After": "90"}))
+    with pytest.raises(SourceError):
+        fetch(source(server, limiter()))
+    slept.clear()
+
+    with limiter().slot():
+        pass
+
+    assert slept == [90]

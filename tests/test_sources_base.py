@@ -1,5 +1,6 @@
 """sources/base.py: paper model, plugin protocol, registry."""
 
+import gzip
 import sys
 import types
 import unicodedata
@@ -20,8 +21,10 @@ from delta_radar.sources.base import (
     PaperSignal,
     Source,
     SourceError,
+    TooLarge,
     clean_text,
     find_code_url,
+    get_capped,
     load_source,
     make_client,
 )
@@ -391,3 +394,66 @@ def test_version_and_upvotes_are_bounded_so_they_fit_the_database():
         Paper(**fields, version=2**31 + 1)
     with pytest.raises(ValidationError):
         PaperSignal(paper_id="2603.00001", upvotes=2**31 + 1)
+
+
+# --- get_capped ---
+
+
+class Chunks(httpx2.SyncByteStream):
+    """Gives the chunks one by one and counts how many were read."""
+
+    def __init__(self, *chunks: bytes) -> None:
+        self.chunks = chunks
+        self.read_count = 0
+
+    def __iter__(self):
+        for chunk in self.chunks:
+            self.read_count += 1
+            yield chunk
+
+
+def capped(response: httpx2.Response, max_bytes: int):
+    client = httpx2.Client(transport=httpx2.MockTransport(lambda request: response))
+    with client:
+        return get_capped(client, "https://example.org/x", {"a": "b"}, max_bytes)
+
+
+def test_get_capped_returns_status_headers_and_a_body_of_exactly_the_limit():
+    body = b"x" * 200_000
+    response = httpx2.Response(503, headers={"Retry-After": "7"}, stream=Chunks(body))
+
+    answer = capped(response, len(body))
+
+    assert (answer.status, answer.headers["retry-after"], answer.body) == (503, "7", body)
+
+
+def test_get_capped_refuses_one_byte_more_and_stops_reading():
+    stream = Chunks(*[b"x" * 65_536] * 10)
+
+    with pytest.raises(TooLarge):
+        capped(httpx2.Response(200, stream=stream), 65_535)
+
+    assert stream.read_count == 1
+
+
+def test_get_capped_counts_unpacked_bytes():
+    packed = gzip.compress(b"x" * 1_000_000)
+    assert len(packed) < 10_000
+    response = httpx2.Response(200, headers={"Content-Encoding": "gzip"}, stream=Chunks(packed))
+
+    with pytest.raises(TooLarge):
+        capped(response, 10_000)
+
+
+def test_get_capped_does_not_follow_redirects():
+    sent: list[str] = []
+
+    def moved(request: httpx2.Request) -> httpx2.Response:
+        sent.append(str(request.url))
+        return httpx2.Response(302, headers={"Location": "https://elsewhere.example/"})
+
+    with httpx2.Client(transport=httpx2.MockTransport(moved), follow_redirects=True) as client:
+        answer = get_capped(client, "https://example.org/x", {"a": "b"}, 100)
+
+    assert answer.status == 302
+    assert sent == ["https://example.org/x?a=b"]

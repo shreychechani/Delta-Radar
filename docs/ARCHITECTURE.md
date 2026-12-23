@@ -37,7 +37,7 @@ delta-radar/
 ```
 
 ## 2. Flows
-**Fetch** (`ingest.refresh`): for each UTC day in the window, newest first, sources.fetch_new(day) → store. A day is asked for again until it was fetched 7 days after it ended with at least one paper, and at most once in 12 hours, so that late announcements are not lost. Then Hugging Face signals, then embed the papers that have no vector.
+**Fetch** (`ingest.refresh`): for each UTC day in the window, newest first, sources.fetch_new(day) → store. A day is asked for again until it was fetched 7 days after it ended with at least one paper, and at most once in 12 hours, so that late announcements are not lost. A fetch time in the future (the clock was set ahead) is not trusted, and that day is asked for again. Then Hugging Face signals, then embed the papers that have no vector.
 
 **Radar:** fetch (above) → match.candidates (overlap·IDF + cosine(profile, abstract) + max cosine(seed papers) + boosts) → top ~20 → match.rerank (LLM, JSON {score 0–2, why}) → threshold, max 3 → cards for picks (full text via `source.full_text`) → history → deliver (terminal, Markdown, HTML, optional email + weekly briefing).
 

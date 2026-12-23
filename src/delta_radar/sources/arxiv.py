@@ -29,6 +29,7 @@ _SEARCH_WORDS = 12
 _SEARCH_LIMIT = 200
 _WAITS = (10, 30, 60)  # before tries 2, 3 and 4
 _MAX_RETRY_AFTER = 120
+_MAX_BYTES = 50_000_000  # of one unpacked answer
 
 _ID = re.compile(
     r"(?:arXiv:|https?://(?:(?:www|export)\.)?arxiv\.org/(?:abs|pdf)/)?"
@@ -134,8 +135,8 @@ class _Retry(NamedTuple):
     retry_after: int = 0
 
 
-def _retry_after(response: httpx2.Response) -> int:
-    value = response.headers.get("Retry-After", "")
+def _retry_after(headers: httpx2.Headers) -> int:
+    value = headers.get("Retry-After", "")
     if not (value.isascii() and value.isdigit()):
         return 0
     # By length first: int() refuses a very long number.
@@ -144,23 +145,27 @@ def _retry_after(response: httpx2.Response) -> int:
 
 def _try_once(client: httpx2.Client, params: dict[str, str], start: int) -> FeedPage | _Retry:
     try:
-        response = client.get(API_URL, params=params, follow_redirects=False)
+        answer = base.get_capped(client, API_URL, params, _MAX_BYTES)
+    except base.TooLarge:
+        answer = None  # asking again would only download it again
     except httpx2.TransportError:
         return _Retry(_UNREACHABLE)
     except httpx2.DecodingError:
         return _Retry(_UNREADABLE)
-    status = response.status_code
+    if answer is None:
+        raise SourceError(_UNREADABLE)
+    status = answer.status
     if status in (429, 503):
-        return _Retry(_RATE_LIMITED, True, _retry_after(response))
+        return _Retry(_RATE_LIMITED, True, _retry_after(answer.headers))
     if 500 <= status < 600:
         message = f"arXiv returned HTTP {status}. Try again later."
-        return _Retry(message, retry_after=_retry_after(response))
-    if status == 400 and _refused(response.content):
+        return _Retry(message, retry_after=_retry_after(answer.headers))
+    if status == 400 and _refused(answer.body):
         raise SourceError(_NOT_ACCEPTED)
     if status != 200:
         raise SourceError(f"arXiv returned HTTP {status}.")
     try:
-        page = parse_feed(response.content)
+        page = parse_feed(answer.body)
     except _Unreadable:
         return _Retry(_UNREADABLE)
     if page.count == 0 and start < page.total:  # a known arXiv hiccup
@@ -254,6 +259,8 @@ class ArxivSource:
                     return result
                 wait = next(waits, None)
                 if wait is None:
+                    if result.retry_after > 0:  # the next command waits too
+                        self._limiter.back_off(result.retry_after)
                     break
                 # The limiter does the waiting, so other processes wait too.
                 seconds = max(wait, result.retry_after)
