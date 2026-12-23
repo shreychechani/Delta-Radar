@@ -27,7 +27,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [ ] Plan `docs/plans/phase-2.md` — approved
 - [x] 2.0 Three leftovers from Phase 1 — done (reviewer APPROVE; security gate green)
 - [x] 2.1a YAML reader, taxonomy matcher, IDF — done (reviewer APPROVE; security gate green). Open for the architect: a user phrase like C++ matches every lone 'c'.
-- [ ] 2.1b `techniques.yaml`
+- [x] 2.1b `techniques.yaml` — done (reviewer APPROVE; security gate green)
 - [ ] 2.5a `redact.py`
 - [ ] 2.2a `repo_scan.py`: safe file walk, Python, notebooks
 - [ ] 2.2b `repo_scan.py`: dependency files, configs, JS/TS, README
