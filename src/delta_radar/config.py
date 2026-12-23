@@ -348,7 +348,7 @@ def save_choice(mode: Mode, llm: LLMChoice | None = None, path: Path | None = No
         text = "# delta-radar settings. You can edit this file.\n" if old is None else old
         expected = tomllib.loads(text)
         add_llm = llm is not None and "llm" not in expected
-        set_mode = old is None or current.mode is not mode
+        set_mode = old is None or "mode" not in expected or current.mode is not mode
         if not (add_llm or set_mode):
             return
         if set_mode:

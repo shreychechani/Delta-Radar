@@ -46,6 +46,7 @@ _MAX_SCAN = 1_000_000
 _MAX_REGISTRY = 1_000_000
 _MAX_PROBLEMS = 5
 _PLAIN_WORDS = re.compile(r"[^\W_]+(?:[ -][^\W_]+)*")
+_REF = r"p[1-9][0-9]{0,8}"
 _BAD_TERM = "use a name from the list or plain words"
 _MODEL = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
@@ -449,7 +450,7 @@ class Registered(NamedTuple):
 class _Entry(BaseModel):
     model_config = _MODEL
 
-    ref: Annotated[str, Field(pattern=r"^p[1-9][0-9]{0,8}$")]
+    ref: Annotated[str, Field(pattern=f"^{_REF}$")]
     folder: str
 
 
@@ -495,16 +496,22 @@ def registered() -> list[Registered]:
     return [Registered(e.ref, Path(e.folder)) for e in _load_registry().profiles]
 
 
-def register(folder: Path) -> str:
-    """The folder's ref ("p1", "p2"...), adding it to the list if it is new."""
+def register(folder: Path, *, taken: Collection[str] = ()) -> str:
+    """The folder's ref ("p1", "p2"...), adding it to the list if it is new.
+
+    A new ref is above every ref in taken: those already in the database, which would
+    otherwise be given out again if profiles.json were lost.
+    """
     folder = Path(os.path.realpath(folder))
     current = _load_registry()
     for entry in current.profiles:
         if entry.folder == str(folder) or _same(Path(entry.folder), folder):
             return entry.ref
-    ref = f"p{current.next}"
+    used = [int(ref[1:]) for ref in taken if re.fullmatch(_REF, ref)]
+    number = max([current.next, *(n + 1 for n in used)])
+    ref = f"p{number}"
     updated = _Registry(
-        next=current.next + 1, profiles=(*current.profiles, _Entry(ref=ref, folder=str(folder)))
+        next=number + 1, profiles=(*current.profiles, _Entry(ref=ref, folder=str(folder)))
     )
     path = _registry_path()
     try:

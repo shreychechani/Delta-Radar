@@ -14,10 +14,13 @@ from rich.table import Table
 from rich.text import Text
 
 from delta_radar import __version__
-from delta_radar.config import ConfigError, load_config
+from delta_radar import init as setup
+from delta_radar.config import ConfigError, Mode, load_config
 from delta_radar.embed import EmbedError
 from delta_radar.ingest import FetchReport, refresh
 from delta_radar.ingest import Progress as Step
+from delta_radar.profile.model import ProfileError
+from delta_radar.profile.repo_scan import ScanError
 from delta_radar.sources.base import SourceError
 from delta_radar.store import Store, StoreError, UsageRow
 
@@ -174,3 +177,34 @@ def fetch(
     typer.echo(report.model_dump_json() if as_json else _result_line(report))
     for warning in report.warnings:
         typer.echo(warning, err=True)
+
+
+@app.command("init")
+def init_project(
+    mode: Annotated[Mode | None, typer.Option(help="How to run it.")] = None,
+    provider: Annotated[
+        setup.ProviderChoice | None, typer.Option(help="Who runs the model, in key mode.")
+    ] = None,
+    model: Annotated[
+        str | None, typer.Option(metavar="NAME", help="The model, in key mode.")
+    ] = None,
+    name: Annotated[str | None, typer.Option(help="The profile's name.")] = None,
+    notes: Annotated[str | None, typer.Option(help="What you are working on.")] = None,
+    seed: Annotated[
+        list[str] | None,
+        typer.Option(metavar="ID", help="An arXiv ID or link of a paper you value. Repeatable."),
+    ] = None,
+    yes: Annotated[bool, typer.Option("--yes", help="Ask nothing and use the defaults.")] = False,
+) -> None:
+    """Set up delta-radar for the project in this folder."""
+    options = setup.Options(mode, provider, model, name, notes, tuple(seed or ()), yes)
+    try:
+        setup.run(options)
+    except (setup.InitError, ConfigError, ProfileError, ScanError, StoreError) as error:
+        raise _fail(str(error)) from None
+    except KeyboardInterrupt:
+        raise _fail("Stopped. Run dradar init to carry on.", 130) from None
+    except (typer.Abort, typer.Exit):
+        raise
+    except Exception as error:  # a library's message could quote a file: show only its type
+        raise _fail(f"dradar init could not finish ({type(error).__name__}).") from None

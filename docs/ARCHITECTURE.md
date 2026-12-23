@@ -12,6 +12,7 @@ delta-radar/
 ├─ docs/               PRD, DECISION, ARCHITECTURE, BUILD_PLAN, EVAL, PROMPTS, DESIGN, SECURITY_PLAN, COMMUNITY, SKILLS, changes/ (change requests), plans/
 ├─ src/delta_radar/
 │   ├─ cli.py             typer app `dradar`: init, doctor, profile, fetch, radar, search, sets, set, history, find, paper, open, ask, useful, skip, cost, skill (prints the agent skill), mcp [--eval], eval (run | label | report)
+│   ├─ init.py            `dradar init`: the questions and the order of work
 │   ├─ ingest.py          one refresh: fetch the days that need it, Hugging Face signals, embed new abstracts (`dradar fetch`; `radar` calls it)
 │   ├─ config.py          ~/.config/delta/config.toml (pydantic models), private file writes
 │   ├─ store.py           SQLite at ~/.cache/delta/delta.db (schema §5), migrations by version number

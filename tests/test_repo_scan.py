@@ -648,3 +648,12 @@ def test_a_folder_over_the_entry_limit_does_not_hide_the_ones_after_it(
     assert project_files(root) == ([root / "src/a.py", root / "zz/b.py"], False)
     scan = scan_repo(root, TAXONOMY)
     assert (found(scan), scan.complete) == ({RERANK}, False)
+
+
+def test_bib_files_are_listed_but_not_scanned(tmp_path: Path) -> None:
+    root = tmp_path / "p"
+    root.mkdir()
+    (root / "refs.bib").write_text('@a{a, title={"faiss" CrossEncoder}}\n', encoding="utf-8")
+
+    assert project_files(root) == ([root / "refs.bib"], True)
+    assert scan_repo(root, TAXONOMY) == RepoScan(files=0, complete=True, hits=())
