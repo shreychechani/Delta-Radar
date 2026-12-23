@@ -421,6 +421,10 @@ def load_scan(root: Path) -> tuple[RepoScan, datetime] | None:
         saved = _Scan.model_validate_json(data)
     except ValueError:
         return None
+    try:
+        saved.at.astimezone()  # it is shown in local time, which the ends of the calendar lack
+    except (OverflowError, ValueError, OSError):
+        return None
     return (saved.scan, saved.at) if _from_our_list(saved.scan) else None
 
 

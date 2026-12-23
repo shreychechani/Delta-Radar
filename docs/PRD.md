@@ -64,7 +64,7 @@ A profile can be built from any mix of:
 - **Notes:** a short description and optional notes files ("this month: speeding up reranking").
 - **Seed papers:** arXiv IDs or a BibTeX file of papers the user already values (strongest signal for researchers without code).
 - **Trusted people and places:** optional authors, labs and venues to boost (users said trust still comes from people).
-Stored in `.delta/profile.yaml` (per project) and editable by hand; edits win. `dradar profile` shows it. Several profiles allowed (`dradar radar --all`).
+Stored in `.delta/profile.yaml` (per project) and editable by hand; edits win, and you can add techniques in your own words. `dradar profile` shows it, with what a model may see. Several profiles allowed (`dradar radar --all`).
 
 ### 5.2 Sources
 - **arXiv** (any categories; defaults cs.LG, cs.CL, cs.AI, cs.CV, cs.IR, stat.ML; q-bio etc. allowed) via the official API. Max 1 request / 3 s, one connection. Local SQLite cache, version de-duplication.
