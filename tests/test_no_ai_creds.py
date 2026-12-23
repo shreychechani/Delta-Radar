@@ -1,12 +1,17 @@
 """delta-radar never reads or passes on an AI app's login (product rule 7).
 
-Two parts: a text scan of what we ship, and a check of what really goes over the wire when
-every known credential variable is set to a canary. The runtime audit hook is task 2.5.
+Three parts: a text scan of what we ship, a check of what really goes over the wire when
+every known credential variable is set to a canary, and an audit hook around a real
+`dradar init` in its own process. The hook sees what Python reports: files opened or
+listed, databases, processes and connections. It cannot see `stat` calls, or files opened
+by native code.
 """
 
 import json
 import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import httpx2
@@ -15,6 +20,7 @@ from pydantic import BaseModel
 
 from delta_radar.config import LLMConfig
 from delta_radar.llm import LLM, LLMError
+from delta_radar.profile.repo_scan import AI_APP_DIRS
 from delta_radar.store import Store
 
 pytestmark = pytest.mark.agent
@@ -209,3 +215,127 @@ def test_the_anthropic_sdk_tracing_stays_off(
     with Store(tmp_path / "delta.db") as store:
         _send(LLMConfig(provider="anthropic"), store)
     assert built[0]["open_telemetry"] is False
+
+
+# --- audit hook -------------------------------------------------------------
+
+# Runs in a fresh interpreter: a hook can't be removed again, and it has to be in place
+# before delta-radar is imported. https://docs.python.org/3/library/audit_events.html
+DRIVER = """
+import json, os, sys
+
+root, report, touch = os.path.realpath(sys.argv[1]), sys.argv[2], sys.argv[3]
+FILES = {"open", "os.listdir", "os.scandir", "sqlite3.connect"}
+PROCESSES = {
+    "subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "os.spawn", "os.fork",
+    "os.forkpty",
+}
+seen = {"paths": [], "processes": [], "connects": [], "lookups": [], "datagrams": []}
+
+
+def hook(event, args):
+    if event in FILES:
+        path = "." if args[0] is None else args[0]
+        if isinstance(path, (str, bytes, os.PathLike)):
+            full = os.path.realpath(os.fsdecode(path))
+            if full.startswith(root + os.sep):
+                seen["paths"].append(os.path.relpath(full, root))
+    elif event in PROCESSES:
+        seen["processes"].append(event)
+    elif event == "socket.connect":
+        seen["connects"].append(list(args[1][:2]))
+        raise ConnectionRefusedError("no network in this test")
+    elif event == "socket.getaddrinfo":
+        host = args[0].decode("ascii", "replace") if isinstance(args[0], bytes) else args[0]
+        seen["lookups"].append(host)
+        if host not in ("localhost", "127.0.0.1", "::1"):
+            raise ConnectionRefusedError("no network in this test")
+    elif event in ("socket.sendto", "socket.sendmsg"):
+        seen["datagrams"].append(event)
+        raise ConnectionRefusedError("no network in this test")
+
+
+sys.addaudithook(hook)
+if touch:
+    open(touch).close()
+
+from delta_radar.cli import app
+
+try:
+    app(["init", "--yes"])
+except SystemExit as stop:
+    seen["exit"] = stop.code
+
+with open(report, "w") as file:
+    json.dump(seen, file)
+"""
+
+
+def _init_under_audit(tmp_path: Path, touch: str = "") -> dict[str, list[str]]:
+    home, project, programs = tmp_path / "home", tmp_path / "project", tmp_path / "bin"
+    marker = tmp_path / "started"
+    for base in (home, project):
+        for folder in (*AI_APP_DIRS, ".config/anthropic"):
+            (base / folder).mkdir(parents=True, exist_ok=True)
+            for name in ("x", ".credentials.json", "auth.json", "oauth_creds.json"):
+                (base / folder / name).write_text(CANARY)
+    (project / "rank.py").write_text("import faiss\n")
+    programs.mkdir()
+    for name in ("claude", "codex"):
+        program = programs / name
+        program.write_text(f"#!/bin/sh\necho ran > '{marker}'\n")
+        program.chmod(0o755)
+    driver, report = tmp_path / "driver.py", tmp_path / "report.json"
+    driver.write_text(DRIVER)
+    env = {
+        "HOME": str(home),
+        "USERPROFILE": str(home),
+        "PATH": str(programs),
+        "PYTHONPATH": str(ROOT / "src"),
+    }
+    if "SYSTEMROOT" in os.environ:  # Windows needs it to open sockets
+        env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
+    done = subprocess.run(
+        [sys.executable, str(driver), str(tmp_path), str(report), touch],
+        cwd=project,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert done.returncode == 0, done.stderr
+    assert not marker.exists()
+    seen = json.loads(report.read_text())
+    assert seen["exit"] == 0, done.stdout + done.stderr
+    return seen
+
+
+def _check_audit(seen: dict[str, list[str]]) -> None:
+    def private(path: str) -> bool:
+        parts = Path(path).parts
+        return bool(AI_APP_DIRS & set(parts)) or bool(LOGIN_NAMES.search(Path(path).as_posix()))
+
+    assert [path for path in seen["paths"] if private(path)] == []
+    assert seen["processes"] == []
+    # The look for Ollama on this machine, and nothing else.
+    assert set(seen["lookups"]) <= {"localhost", "127.0.0.1", "::1"}
+    assert seen["datagrams"] == []
+    tried = [tuple(address) for address in seen["connects"]]
+    assert tried
+    assert all(host in ("127.0.0.1", "::1") and port == 11434 for host, port in tried)
+
+
+def test_init_opens_nothing_of_an_ai_app_and_starts_nothing(tmp_path: Path) -> None:
+    seen = _init_under_audit(tmp_path)
+
+    _check_audit(seen)
+    # The hook did see the run.
+    assert "project/rank.py" in [Path(path).as_posix() for path in seen["paths"]]
+
+
+def test_the_audit_hook_sees_an_ai_app_file(tmp_path: Path) -> None:
+    seen = _init_under_audit(tmp_path, touch=".claude/x")
+
+    with pytest.raises(AssertionError):
+        _check_audit(seen)
+    assert Path("project/.claude/x") in [Path(path) for path in seen["paths"]]

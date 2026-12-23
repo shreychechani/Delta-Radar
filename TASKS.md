@@ -36,8 +36,8 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] 2.3c `profile/build.py`: weights, and what may leave the machine — done (reviewer blocker fixed, APPROVE; security gate green). Later phases must treat .bib titles and trusted names as untrusted text.
 - [x] 2.4a `agent/modes.py`, writing `config.toml` — done (reviewer finding fixed, APPROVE; security gate green)
 - [x] 2.4b `dradar init` — done (reviewer findings fixed, APPROVE; security gate green)
-- [ ] 2.4c `dradar profile`; seeds in `dradar fetch`
-- [ ] 2.5b No-leak test on a sample repo; audit-hook test
+- [x] 2.4c `dradar profile`; seeds in `dradar fetch` — done (reviewer findings fixed; security gate green)
+- [x] 2.5b No-leak test on a sample repo; audit-hook test — done (reviewer findings fixed; security gate green)
 - [ ] 2.6 Five real repos, with Shrey (no code)
 
 ## Later phases

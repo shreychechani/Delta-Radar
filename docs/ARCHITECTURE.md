@@ -35,7 +35,7 @@ delta-radar/
 ├─ skill/SKILL.md         the agent skill we ship (instructions only; also shipped as package data and printed by `dradar skill`)
 ├─ templates/github-action/radar.yml (key or basic mode only; never an AI-app login)
 ├─ eval/                  repos.yaml, ideas.yaml, labels/ (human-only), REPORT.md
-└─ tests/                 unit, property (hypothesis), test_no_leak.py, test_no_ai_creds.py, test_skill_prompts.py, fixtures/ (fixture repo + cached papers)
+└─ tests/                 unit, property (hypothesis), test_no_leak.py, test_no_ai_creds.py, test_skill_prompts.py, sample_repo.py (the sample project of the no-leak test), fixtures/ (cached papers)
 ```
 
 ## 2. Flows
@@ -64,7 +64,7 @@ delta-radar/
 | User's email provider (optional; key and basic modes) | the rendered digest |
 Never: file contents, file paths or names, function/class names, repo name, the profile name (it may be a repo name), git remote, environment variables, any AI app's credentials or session tokens.
 Agent mode: delta-radar makes no model calls; the host app's provider receives what the host model reads through MCP tool results (paper text, technique terms, notes). No tool returns file contents other than the user's own notes text, and no tool result contains a file path or the profile name (profiles appear as `p1`, `p2`…). In basic mode delta-radar sends nothing to a model provider.
-The embedding model is downloaded once from its pinned source (`embed.py`) and cached; no user data is sent. The test runs the full pipeline on `tests/fixtures/sample_repo` with a recording transport and asserts every outgoing request body matches the allowlist (and contains none of a list of canary strings planted in the fixture code).
+The embedding model is downloaded once from its pinned source (`embed.py`) and cached; no user data is sent. The test runs `init`, `fetch` and `profile` on a sample project written by `tests/sample_repo.py`, with a recording transport, and asserts that every request matches the allowlist (the one local request is the Ollama model list, `GET localhost:11434/api/tags`) and that no request, `ProfileFacts` or `scan.json` holds any of the canary strings planted in the project, its folder name or a path. `ProfileFacts` (`profile/build.py`) is the only way from a profile to a model or an MCP result.
 
 ## 4. Configuration
 - `~/.config/delta/config.toml`: `mode` (`key` | `agent` | `basic`), provider (`anthropic` | `openai_compatible` | `groq` | `ollama` | `gemini`), base URL, API-key **env var name** (never the key), models per task (`rerank`, `verify`, `card`, `expand`, `briefing`), arXiv `categories` (1 to 30 names such as `cs.LG`, never a whole archive; default `cs.LG`, `cs.CL`, `cs.AI`, `cs.CV`, `cs.IR`, `stat.ML`), `sources` (default `["arxiv"]`; a plugin runs only if named here), `hf_daily` (Hugging Face Daily Papers signal, default `true`), cadence (`daily` | `weekly` + weekday), email settings (env var names).

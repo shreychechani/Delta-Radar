@@ -1,14 +1,17 @@
 """The `dradar` command."""
 
 import json
+import os
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Annotated
 
 import typer
 from rich.console import Console
+from rich.padding import Padding
 from rich.progress import Progress, TaskID
 from rich.table import Table
 from rich.text import Text
@@ -19,10 +22,14 @@ from delta_radar.config import ConfigError, Mode, load_config
 from delta_radar.embed import EmbedError
 from delta_radar.ingest import FetchReport, refresh
 from delta_radar.ingest import Progress as Step
-from delta_radar.profile.model import ProfileError
-from delta_radar.profile.repo_scan import ScanError
+from delta_radar.profile.build import ProfileView, load_view, rescan
+from delta_radar.profile.model import ProfileError, find_root, load_profile, registered
+from delta_radar.profile.repo_scan import ScanError, _same
+from delta_radar.profile.seeds import read_seeds
 from delta_radar.sources.base import SourceError
 from delta_radar.store import Store, StoreError, UsageRow
+from delta_radar.taxonomy.idf import count_papers
+from delta_radar.taxonomy.loader import Taxonomy, load_taxonomy
 
 # Local variables in a traceback could show a key or paper text.
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
@@ -154,6 +161,28 @@ def _fail(message: str, code: int = 1) -> typer.Exit:
     return typer.Exit(code)
 
 
+def _profile_seeds() -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The seed IDs of every registered profile, and what could not be read."""
+    ids: dict[str, None] = {}
+    warnings: list[str] = []
+    try:
+        entries = registered()
+    except ProfileError as error:
+        return (), (str(error),)
+    for ref, folder in entries:
+        if not os.path.isdir(folder):
+            warnings.append(f"Skipped profile {ref}: its folder is gone.")
+            continue
+        try:
+            seeds = read_seeds(folder, load_profile(folder))
+        except ProfileError as error:
+            warnings.append(f"Skipped profile {ref}: {error}.")
+            continue
+        ids.update(dict.fromkeys(seeds.ids))
+        warnings += [f"Profile {ref}: {warning}" for warning in seeds.warnings]
+    return tuple(ids), tuple(warnings)
+
+
 @app.command()
 def fetch(
     days: Annotated[int, typer.Option(min=1, max=90, help="How many days back to fetch.")] = 7,
@@ -166,14 +195,18 @@ def fetch(
             window = _count(days, "day")
             categories = _count(len(config.categories), "category", "categories")
             typer.echo(f"dradar · fetch · last {window} · {categories}")
+        seeds, skipped = _profile_seeds()
         with Store() as store, _progress_bars() as step:
-            report = refresh(store, config, days=days, now=datetime.now(UTC), progress=step)
+            report = refresh(
+                store, config, days=days, now=datetime.now(UTC), progress=step, seeds=seeds
+            )
     except (ConfigError, StoreError, SourceError) as error:
         raise _fail(str(error)) from None
     except EmbedError as error:
         raise _fail(f"{error}\nThe papers are saved.") from None
     except KeyboardInterrupt:
         raise _fail("Stopped. Run the same command to carry on.", 130) from None
+    report = report.model_copy(update={"warnings": (*skipped, *report.warnings)})
     typer.echo(report.model_dump_json() if as_json else _result_line(report))
     for warning in report.warnings:
         typer.echo(warning, err=True)
@@ -208,3 +241,113 @@ def init_project(
         raise
     except Exception as error:  # a library's message could quote a file: show only its type
         raise _fail(f"dradar init could not finish ({type(error).__name__}).") from None
+
+
+_NO_PROFILE = "No profile here. Run dradar init in your project folder."
+_CHANGE = "To change this, edit .delta/profile.yaml. Your weights win, and 0 hides a technique."
+_A_MODEL_MAY_SEE = (
+    "A model may see the technique names and weights, notes, seed titles and trusted names "
+    "shown here. Nothing else."
+)
+_RECENT = timedelta(days=30)
+
+
+def _ref_of(root: Path) -> str | None:
+    return next((ref for ref, folder in registered() if _same(folder, root)), None)
+
+
+def _recent_mentions(store: Store, taxonomy: Taxonomy, now: datetime) -> dict[str, int] | None:
+    """slug -> local papers of the last 30 days that mention it; None if there are no papers."""
+    texts = store.recent_texts(now - _RECENT)
+    if not texts:
+        return None
+    counts = count_papers(taxonomy, (f"{paper.title}\n{paper.abstract}" for paper in texts))
+    return dict(counts.by_slug)
+
+
+def _print_profile(view: ProfileView, ref: str | None, papers: dict[str, int] | None) -> None:
+    # Names, notes and titles come from files and papers. They are only ever printed as
+    # Text, so that Rich reads no markup or emoji codes in them.
+    console = Console(highlight=False)
+
+    def line(text: str = "") -> None:
+        console.print(Text(text))
+
+    line(" · ".join(["dradar", "profile", view.name, *([ref] if ref else [])]))
+    if view.scanned_at is None:
+        line("Not scanned yet. Run: dradar profile --rescan")
+    else:
+        day = view.scanned_at.astimezone()
+        line(f"{_count(view.scanned_files or 0, 'file')} read on {day.day} {day:%b %Y}")
+    line()
+
+    if view.techniques:
+        table = Table(box=None, pad_edge=False, padding=(0, 2, 0, 0))
+        table.add_column("Technique", overflow="fold")
+        table.add_column("Weight", justify="right", no_wrap=True)
+        table.add_column("Why", overflow="fold")
+        if papers is not None:
+            table.add_column("Papers", justify="right", no_wrap=True)
+        for technique in view.techniques:
+            row = [technique.name, f"{technique.weight:.2f}", ", ".join(technique.why)]
+            if papers is not None:
+                row.append(f"{papers.get(technique.slug, 0):,}")
+            table.add_row(*(Text(cell) for cell in row))
+        console.print(Padding(table, (0, 0, 0, 2), expand=False))
+    else:
+        line(
+            "No techniques yet. Add a sentence to notes, or a few seed papers, "
+            "in .delta/profile.yaml."
+        )
+    line()
+
+    seeds = []
+    for seed in view.seeds:
+        if seed.title is None:
+            seeds.append(seed.id or "")
+        else:
+            seeds.append(seed.title if seed.id is None else f"{seed.title} ({seed.id})")
+    fields = Table.grid(padding=(0, 2))
+    fields.add_column(min_width=7, no_wrap=True)
+    fields.add_column(overflow="fold")
+    for label, value in (
+        ("Notes", view.notes),
+        ("Seeds", "\n".join(seeds)),
+        ("Trusted", " · ".join((*view.trusted_authors, *view.trusted_venues))),
+    ):
+        fields.add_row(label, Text(value or "none"))
+    console.print(fields)
+    line()
+    line(_CHANGE)
+    line(_A_MODEL_MAY_SEE)
+
+
+@app.command()
+def profile(
+    again: Annotated[
+        bool, typer.Option("--rescan", help="Read the project's files again first.")
+    ] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON for scripts.")] = False,
+) -> None:
+    """Show what delta-radar knows about this project, and what a model may see."""
+    try:
+        root = find_root(Path.cwd())
+        if root is None:
+            raise _fail(_NO_PROFILE)
+        now = datetime.now(UTC)
+        taxonomy = load_taxonomy()
+        with Store() as store:
+            if again:
+                load_profile(root)  # a broken profile stops here, before anything is written
+                rescan(root, taxonomy, now=now)
+            view, taxonomy = load_view(root, taxonomy, store)
+            papers = _recent_mentions(store, taxonomy, now)
+        ref = _ref_of(root)
+    except (ProfileError, ScanError, StoreError) as error:
+        raise _fail(str(error)) from None
+    for warning in view.warnings:
+        typer.echo(warning, err=True)
+    if as_json:
+        typer.echo(json.dumps(view.model_dump(mode="json") | {"ref": ref, "papers": papers}))
+    else:
+        _print_profile(view, ref, papers)

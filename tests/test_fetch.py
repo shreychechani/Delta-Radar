@@ -1,6 +1,7 @@
 """`dradar fetch`: what it prints and how it ends."""
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ from delta_radar import cli, ingest
 from delta_radar.cli import app
 from delta_radar.embed import EmbedError
 from delta_radar.ingest import FetchReport
+from delta_radar.profile.model import register
 
 runner = CliRunner()
 
@@ -170,3 +172,54 @@ def test_progress_bars_on_a_terminal_go_to_stderr(net: FakeNet, monkeypatch: pyt
     assert result.exit_code == 0
     assert "Fetching papers" in result.stderr
     assert "Fetching papers" not in result.stdout
+
+
+def _project(folder: Path, seeds: str) -> Path:
+    (folder / ".delta").mkdir(parents=True)
+    (folder / ".delta/profile.yaml").write_text(f"name: x\nseeds: {seeds}\n")
+    register(folder)
+    return folder
+
+
+def test_fetch_looks_up_the_seeds_of_every_profile_once(net: FakeNet, tmp_path: Path):
+    _project(tmp_path / "one", '["2106.09685", "1706.03762"]')
+    _project(tmp_path / "two", '["1706.03762"]')
+
+    result = runner.invoke(app, ["fetch", "--days", "1"])
+
+    assert result.exit_code == 0, result.output
+    asked = [r.url.params["id_list"] for r in net.requests if "id_list" in r.url.params]
+    assert asked == ["2106.09685,1706.03762"]
+    assert result.stderr == ""
+
+
+def test_a_profile_that_cannot_be_used_is_only_a_warning(net: FakeNet, tmp_path: Path):
+    gone = _project(tmp_path / "gone", "[]")
+    shutil.rmtree(gone)
+    _project(tmp_path / "broken", '["nonsense"]')
+    _project(tmp_path / "bib", '["2106.09685"]')
+    (tmp_path / "bib/.delta/profile.yaml").write_text(
+        'name: x\nseeds: ["2106.09685"]\nbibtex: none.bib\n'
+    )
+
+    result = runner.invoke(app, ["fetch", "--days", "1", "--json"])
+
+    assert result.exit_code == 0, result.output
+    assert result.stderr.splitlines() == [
+        "Skipped profile p1: its folder is gone.",
+        "Skipped profile p2: .delta/profile.yaml: seeds: not an arXiv ID (item 1).",
+        "Profile p3: Skipped the .bib file: no such file.",
+    ]
+    assert json.loads(result.stdout)["warnings"] == result.stderr.splitlines()
+    assert any(r.url.params.get("id_list") == "2106.09685" for r in net.requests)
+
+
+def test_a_damaged_registry_does_not_stop_a_fetch(net: FakeNet):
+    registry = Path.home() / ".config/delta/profiles.json"
+    registry.parent.mkdir(parents=True)
+    registry.write_text("{")
+
+    result = runner.invoke(app, ["fetch", "--days", "1"])
+
+    assert result.exit_code == 0, result.output
+    assert "is damaged" in result.stderr

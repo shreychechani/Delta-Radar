@@ -47,10 +47,13 @@ class FakeNet:
         self.ids_down = False
         self.unknown: set[str] = set()  # IDs arXiv has no paper for
         self.files: dict[str, bytes] = {}  # model files served by name
+        self.ollama: list[str] = []  # models of this machine's Ollama
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
         params = request.url.params
+        if request.url.host == "localhost":
+            return httpx2.Response(200, json={"models": [{"name": n} for n in self.ollama]})
         if request.url.host == "export.arxiv.org" and "id_list" in params:
             if self.ids_down:
                 return httpx2.Response(403)
