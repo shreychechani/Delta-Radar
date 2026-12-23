@@ -413,6 +413,7 @@ def write_private(path: Path, text: str) -> None: ...
 def save_choice(mode: Mode, llm: LLMChoice | None = None, path: Path | None = None) -> None: ...
 ```
 - `detect`: `bool(os.environ.get(name, "").strip())` for the four names; `shutil.which(command)` for the two apps (https://docs.python.org/3/library/shutil.html); `llm.ollama_models()`. It never lists the environment, opens an app's folder or runs anything. No value is stored or returned. `Found.ollama` leaves out models whose name contains `embed`, `bge` or `minilm`; they can't chat.
+- Ollama cloud models (`remote_host` set, or a `:cloud` / `-cloud` tag) run on ollama.com, so `ollama_models()` leaves them out (https://docs.ollama.com/api/tags). 2.4b must also not say `Everything stays on this machine.` for a cloud model the user types.
 - `suggested_mode`: an app found → agent; else Ollama with at least one model → key; else basic.
 - Suggested models, checked on the providers' pages: https://developers.openai.com/api/docs/models/gpt-6-luna, https://aistudio.google.com/docs/pricing (free tier), https://console.groq.com/docs/models. Re-check them when building; if one is gone, stop and report. Anthropic uses the defaults already in `config.py`. OpenAI is written as `openai_compatible` with `base_url = "https://api.openai.com/v1"`.
 

@@ -372,6 +372,35 @@ def test_ollama_not_running(store: Store) -> None:
     assert str(caught.value) == "Ollama isn't running on this machine."
 
 
+def test_ollama_unknown_model(store: Store) -> None:
+    client, _ = _client(httpx2.Response(404, json={"error": "not found"}))
+    llm = LLM(_config("ollama"), store, http_client=client, _max_retries=0)
+    with pytest.raises(LLMError) as caught:
+        _ask(llm)
+    assert str(caught.value) == (
+        "Ollama has no model called some-model. Run: ollama pull some-model"
+    )
+
+
+@pytest.mark.parametrize(
+    ("url", "message"),
+    [
+        ("http://127.0.0.1:11434/v1", "Ollama isn't running on this machine."),
+        ("http://[::1]:11434/v1", "Ollama isn't running on this machine."),
+        ("http://gpu-box.lan:11434/v1", "The Ollama server in config.toml did not answer."),
+    ],
+)
+@pytest.mark.parametrize("failure", [httpx2.ConnectError, httpx2.ReadTimeout])
+def test_ollama_that_does_not_answer(
+    url: str, message: str, failure: type[Exception], store: Store
+) -> None:
+    client, _ = _client(failure("no"))
+    llm = LLM(_config("ollama", base_url=url), store, http_client=client, _max_retries=0)
+    with pytest.raises(LLMError) as caught:
+        _ask(llm)
+    assert str(caught.value) == message
+
+
 def test_the_sdk_retries_three_times(store: Store) -> None:
     busy = [httpx2.Response(429, headers={"retry-after-ms": "1"}, json={}) for _ in range(4)]
     client, seen = _client(*busy)
@@ -529,6 +558,19 @@ def test_ollama_models_lists_names() -> None:
     assert ollama_models(client) == ["a:1b"]
     assert str(seen[0].url) == "http://localhost:11434/api/tags"
     assert seen[0].extensions["timeout"]["connect"] == 0.5
+
+
+CLOUD = [
+    {"name": "gpt-oss:120b-cloud"},
+    {"name": "gemma4:cloud"},
+    {"name": "renamed:latest", "remote_model": "x", "remote_host": "https://ollama.com:443"},
+]
+
+
+def test_ollama_models_leaves_out_cloud_models() -> None:
+    local = [{"name": "llama3:8b"}, {"name": "my-cloud:latest", "remote_host": ""}]
+    client, _ = _client(httpx2.Response(200, json={"models": [*CLOUD, *local]}))
+    assert ollama_models(client) == ["llama3:8b", "my-cloud:latest"]
 
 
 @pytest.mark.parametrize(
