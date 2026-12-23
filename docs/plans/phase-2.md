@@ -472,9 +472,9 @@ Choose 1, 2 or 3 [2]:
 | Case | What happens |
 |---|---|
 | registered here | No notes or seed questions. `Keeping your profile. Edit .delta/profile.yaml to change it.` With `--name`, `--notes` or `--seed`: `This project already has a profile. Edit .delta/profile.yaml instead.`, exit 1 |
-| not registered (it came with a cloned repo) | Show notes, notes files, `.bib`, seed count and trusted names, then `This profile came with the folder. Use it? [y/N]`. No, or `--yes` → `Delete .delta/profile.yaml to start your own.`, exit 1 |
+| not registered (it came with a cloned repo) | Show notes, notes files, `.bib`, seed count, trusted names and techniques (names and weights), then `This profile came with the folder. Use it? [y/N]`. No, or `--yes` → `Delete .delta/profile.yaml to start your own.`, exit 1 |
 
-**Then:** `save_choice` → `create_profile` → `register` → `fetch_seeds` → `rescan` → `load_view` → result:
+**Then:** `save_choice` → `register` → `create_profile` → `fetch_seeds` → `rescan` → `load_view` → result:
 ```
 Read 212 files. Found 14 techniques: Reranking, Dense retrieval, LoRA, Chunking, …
 Saved .delta/profile.yaml. It is yours to edit. See everything with: dradar profile

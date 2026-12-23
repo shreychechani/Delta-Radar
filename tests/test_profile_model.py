@@ -752,3 +752,13 @@ def test_an_alias_stays_your_own_term():
 def test_one_technique_named_two_ways_appears_twice(root):
     text = "name: x\ntechniques: {reranking: 0, Reranking: 0.8}\n"
     assert "techniques: a name appears twice" in error_for(root, text)
+
+
+def test_a_new_ref_is_above_every_ref_already_taken(tmp_path: Path) -> None:
+    for name in ("a", "b", "c"):
+        (tmp_path / name).mkdir()
+
+    assert register(tmp_path / "a", taken={"p7", "p2", "my-project", "p"}) == "p8"
+    assert register(tmp_path / "b") == "p9"
+    assert register(tmp_path / "c", taken={"p3"}) == "p10"
+    assert register(tmp_path / "a", taken={"p20"}) == "p8"  # the same folder keeps its ref

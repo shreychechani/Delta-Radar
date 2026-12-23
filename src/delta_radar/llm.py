@@ -90,7 +90,7 @@ def cost_usd(config: LLMConfig, model: str, in_tokens: int, out_tokens: int) -> 
     return (in_tokens * price.input + out_tokens * price.output) / 1_000_000
 
 
-def _shown(name: str) -> str:
+def shown_env(name: str) -> str:
     """The variable name for a message, unless it looks like a key pasted by mistake."""
     parts = name.split("_")
     if len(name) <= 64 and len(parts) > 1 and all(len(part) <= 20 for part in parts):
@@ -114,18 +114,18 @@ def _api_key(config: LLMConfig) -> str:
                 " variable that holds this server's key."
             )
         raise MissingKeyError(
-            f"Set {_shown(name)} in your shell. delta-radar reads it when it runs"
+            f"Set {shown_env(name)} in your shell. delta-radar reads it when it runs"
             " and never stores it."
         )
     assert name is not None  # noqa: S101  (there is a key, so there was a name)
     if key.startswith(_LOGIN_TOKEN_PREFIXES):
         raise LLMError(
-            f"{_shown(name)} holds a Claude login token, not an API key."
+            f"{shown_env(name)} holds a Claude login token, not an API key."
             " delta-radar only uses API keys."
         )
     # An HTTP library would quote a key it can't put in a header in its own error.
     if not (key.isascii() and key.isprintable()) or " " in key:
-        raise LLMError(f"{_shown(name)} holds characters that can't be in an API key.")
+        raise LLMError(f"{shown_env(name)} holds characters that can't be in an API key.")
     return key
 
 
@@ -335,7 +335,7 @@ class LLM:
         sdk = self._sdk
         provider = self._config.provider
         if isinstance(error, (sdk.AuthenticationError, sdk.PermissionDeniedError)):
-            return f"{provider} refused the key in {_shown(self._config.key_env or '')}."
+            return f"{provider} refused the key in {shown_env(self._config.key_env or '')}."
         if isinstance(error, sdk.NotFoundError):
             if provider == "ollama":
                 return f"Ollama has no model called {model}. Run: ollama pull {model}"
@@ -367,6 +367,12 @@ class LLM:
         )
 
 
+def is_cloud_name(model: str) -> bool:
+    """Whether an Ollama model's tag says it runs on ollama.com."""
+    tag = model.rpartition(":")[2] if ":" in model else ""
+    return tag == "cloud" or tag.endswith("-cloud")
+
+
 class _Model(BaseModel):
     name: str
     remote_host: str | None = None
@@ -374,8 +380,7 @@ class _Model(BaseModel):
     @property
     def is_cloud(self) -> bool:
         """Listed by the local server but run elsewhere (https://docs.ollama.com/api/tags)."""
-        tag = self.name.rpartition(":")[2] if ":" in self.name else ""
-        return bool(self.remote_host) or tag == "cloud" or tag.endswith("-cloud")
+        return bool(self.remote_host) or is_cloud_name(self.name)
 
 
 class _Tags(BaseModel):

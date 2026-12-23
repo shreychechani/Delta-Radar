@@ -293,6 +293,14 @@ class Store:
         )
         return {row[0]: PaperText(*row) for row in rows}
 
+    def profile_refs(self) -> set[str]:
+        """Every profile ref the database holds."""
+        sql = " UNION ".join(
+            f"SELECT profile FROM {table} WHERE profile IS NOT NULL"  # noqa: S608 (constant)
+            for table in ("runs", "cards", "shown", "feedback")
+        )
+        return {row[0] for row in self._query(sql, ())}
+
     def save_embeddings(self, model: str, rows: Sequence[tuple[PaperText, bytes]]) -> None:
         """Store vectors, skipping papers whose version, title or abstract changed meanwhile."""
         with self._transaction():

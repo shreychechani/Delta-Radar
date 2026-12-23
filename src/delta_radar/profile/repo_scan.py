@@ -138,7 +138,8 @@ def _is_link(path: str) -> bool:
 def _is_read(parts: tuple[str, ...]) -> bool:
     name = parts[-1]
     suffix = os.path.splitext(name)[1].lower()
-    if suffix in _SUFFIXES or name == "Pipfile":
+    # .bib files are listed for `dradar init`; scan_repo leaves them out.
+    if suffix in _SUFFIXES or suffix == ".bib" or name == "Pipfile":
         return True
     if suffix == ".txt" and (name.startswith("requirements") or parts[-2:-1] == ("requirements",)):
         return True
@@ -512,6 +513,7 @@ def _contents(root: Path, files: Iterable[tuple[str, ...]]) -> Iterator[tuple[st
 def scan_repo(root: Path, taxonomy: Taxonomy) -> RepoScan:
     """Read the project's files and count the ones that show each term."""
     root, found, local, complete = _walk(root)
+    found = [parts for parts in found if not parts[-1].lower().endswith(".bib")]
     counts: Counter[_Found] = Counter()  # each file adds a set, so it counts once per term
     files = 0
     declared: set[str] = set()

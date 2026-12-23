@@ -162,7 +162,6 @@ def test_an_existing_llm_table_is_left_alone(tmp_path: Path) -> None:
     ("text", "mode", "llm"),
     [
         ('mode = "agent"\n', Mode.AGENT, None),
-        ("# nothing here\n", Mode.BASIC, None),
         ('mode = "key"\n[llm]\nprovider = "anthropic"\n', Mode.KEY, GROQ),
     ],
 )
@@ -287,9 +286,7 @@ def test_every_comment_and_setting_is_kept(
     save_choice(mode, llm, path)
     new_text = read(path)
 
-    expected = dict(old)
-    if load_config(path).mode != old.get("mode", "basic"):
-        expected["mode"] = mode.value
+    expected = {**old, "mode": mode.value}  # written even where it is the default
     if llm and "llm" not in old:
         expected["llm"] = {"provider": "groq", "models": {"default": "openai/gpt-oss-20b"}}
     assert tomllib.loads(new_text) == expected
@@ -299,3 +296,12 @@ def test_every_comment_and_setting_is_kept(
         if "#" in line:
             comment = line[line.index("#") :]
             assert any(comment in other for other in rest), comment
+
+
+def test_a_file_without_a_mode_line_gets_one_even_for_the_default(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text("# mine\nhf_daily = false\n", encoding="utf-8")
+
+    save_choice(Mode.BASIC, path=path)
+
+    assert path.read_text(encoding="utf-8") == 'mode = "basic"\n# mine\nhf_daily = false\n'

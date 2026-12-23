@@ -148,7 +148,7 @@ def fetch_seeds(store: Store, ids: Sequence[str], *, now: datetime) -> SeedRepor
     return SeedReport(len(wanted) - len(missing), missing)
 
 
-def _look_up_seeds(store: Store, ids: Sequence[str], now: datetime) -> tuple[str, ...]:
+def look_up_seeds(store: Store, ids: Sequence[str], now: datetime) -> tuple[str, ...]:
     """fetch_seeds as warnings: a fetch never fails because of the seeds."""
     try:
         report = fetch_seeds(store, ids, now=now)
@@ -199,7 +199,7 @@ def refresh(
     new, updated = _fetch_papers(store, config, wanted_days, now, report)
     warnings = _read_hugging_face(store, wanted_days, now, report) if config.hf_daily else ()
     if seeds:  # before the vectors are made, so that seeds get theirs
-        warnings += _look_up_seeds(store, seeds, now)
+        warnings += look_up_seeds(store, seeds, now)
     embedded = _prepare(store, report)
     return FetchReport(
         days=days,
