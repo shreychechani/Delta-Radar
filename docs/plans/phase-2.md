@@ -400,6 +400,10 @@ Several terms of one kind: use the one with the most files. Keep the 25 highest 
 
 **Tests:** worked examples (one import in one file → 0.30; `CrossEncoder` in 2 files + README + a model name in 1 file → 0.74, checked by hand in the test); more evidence never lowers a weight (property); overrides win, 0 hides; a notes-only and a seeds-only profile; no `scan.json`; **`facts(...).model_dump_json()` holds no profile name, folder name, path or canary**, and its fields are exactly the five above, so a new field needs a deliberate test change.
 
+**Added after review:**
+- A `.bib` title with no arXiv ID is left out of `ProfileView.seeds` (so it can't reach `facts`) if it holds the profile or folder name (`redact.holds_private`) or looks like a path or file name: a word starting `/` or `~`, holding a backslash or `://`, with two or more slashes, or ending in a known file extension. The warning gives the count only. The title still counts for local matching. Titles are not put through `redact`, and seeds with an ID keep their title.
+- A `techniques` key that is the slug or display name (not an alias) of a listed technique, whatever its case or hyphens, becomes the slug (`Taxonomy.slug_for`). Two keys that end up the same are refused: `a name appears twice`.
+
 ### 2.4a Mode detection and writing `config.toml`
 Create `src/delta_radar/agent/__init__.py`, `src/delta_radar/agent/modes.py`, `tests/test_modes.py`, `tests/test_config_write.py`. Change `config.py`, `llm.py`, their tests.
 ```python

@@ -86,6 +86,11 @@ class Taxonomy:
         for tokens, slug in sorted(phrases):
             self._phrases.setdefault(tokens[0], []).append((list(tokens), slug))
 
+        # Slugs and display names, not aliases. A slug wins over a name.
+        self._names: dict[tuple[str, ...], str] = {}
+        for text, slug in [(s, s) for s in self.techniques] + [(t.name, t.slug) for t in every]:
+            self._names.setdefault(tuple(map(_normal, _tokens(text))), slug)
+
         self._packages = _lookup(
             (normalize_package(name), t.slug) for t in every for name in t.packages
         )
@@ -102,6 +107,12 @@ class Taxonomy:
             if phrase not in self.techniques
         ]
         return Taxonomy([*self.techniques.values(), *own])
+
+    def slug_for(self, text: str) -> str | None:
+        """The technique this is the slug or display name of, whatever the case or hyphens."""
+        if text in self.techniques:
+            return text
+        return self._names.get(tuple(map(_normal, _tokens(text))))
 
     def mentions(self, text: str) -> Counter[str]:
         """slug -> number of mentions. Overlapping phrases all count."""

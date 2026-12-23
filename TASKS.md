@@ -33,7 +33,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] 2.2b `repo_scan.py`: dependency files, configs, JS/TS, README — done (reviewer APPROVE; security gate green)
 - [x] 2.3a `profile/model.py`, `profile/notes.py` — done (reviewer blockers fixed, APPROVE; security gate green)
 - [x] 2.3b `profile/seeds.py`, looking up papers by ID — done (reviewer finding fixed, APPROVE; security gate green). bibtexparser 2.1.0 and pylatexenc 2.11 audited: no advisories.
-- [ ] 2.3c `profile/build.py`: weights, and what may leave the machine
+- [x] 2.3c `profile/build.py`: weights, and what may leave the machine — done (reviewer blocker fixed, APPROVE; security gate green). Later phases must treat .bib titles and trusted names as untrusted text.
 - [x] 2.4a `agent/modes.py`, writing `config.toml` — done (reviewer finding fixed, APPROVE; security gate green)
 - [ ] 2.4b `dradar init`
 - [ ] 2.4c `dradar profile`; seeds in `dradar fetch`
