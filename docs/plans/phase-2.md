@@ -303,7 +303,9 @@ def register(folder: Path) -> str: ...               # "p1", "p2"…; the same f
 class Notes(NamedTuple): raw: str; clean: str; warnings: tuple[str, ...]
 def read_notes(root: Path, profile: Profile) -> Notes: ...
 ```
-**Loading.** `load_yaml`, drop keys with an empty value (so `seeds:` alone means "none"), then validate. Every text field goes through `clean_text`; weights use `allow_inf_nan=False`. Errors read `.delta/profile.yaml: seeds: not an arXiv ID (item 3)` and never quote the value. A technique key that is not a slug must match `^[^\W_]+(?:[ -][^\W_]+)*$`, be 3 to 60 characters, and come back unchanged from `redact(key, private=(name, root.name))`; otherwise `techniques: use a name from the list or plain words`. The folder check needs `root`, so it runs in `load_profile` and `create_profile`, not in the model.
+**Loading.** `load_yaml`, drop keys with an empty value (so `seeds:` alone means "none"), then validate. Every text field goes through `clean_text`, except `notes`: redaction finds code line by line, so `notes` keeps line breaks and leading indentation (tabs become spaces; control, format and surrogate characters, trailing space and blank lines at the ends are dropped). Weights use `allow_inf_nan=False`. An error shows at most 5 problems, then `and N more`. Errors read `.delta/profile.yaml: seeds: not an arXiv ID (item 3)` and never quote the value. A technique key that is not a slug must match `^[^\W_]+(?:[ -][^\W_]+)*$`, be 3 to 60 characters, and come back unchanged from `redact(key, private=(name, root.name))`; otherwise `techniques: use a name from the list or plain words`. The folder check needs `root`, so it runs in `load_profile` and `create_profile`, not in the model.
+
+**Scan and folders.** `load_scan` also returns None unless every count is 0 or more and every hit's slug and term are in the taxonomy (the term `README` for kind `readme`), because a cloned repo can bring its own `scan.json`. `find_root` never looks in an AI app's folder, by the same rule as `project_files`.
 
 **Seed IDs** go through `seed_id` (2.5a). An impossible one is refused here, because one bad ID can make arXiv refuse the whole request.
 
@@ -327,7 +329,7 @@ techniques: {}           # your weights win: {reranking: 0.9, "my own term": 0.7
 
 **Registry:** `~/.config/delta/profiles.json`: `{"next": 3, "profiles": [{"ref": "p1", "folder": "/…"}]}`. A ref is never reused. The database columns called `profile` will hold the ref, never the name (D8).
 
-**Notes:** `raw` = `notes` plus the files, used only for matching on this machine. `clean` = `redact(raw, private=(profile.name, root.name))`, cut at a word to 4,000 characters. A missing or refused notes file is a warning, not an error.
+**Notes:** `raw` = `notes` plus the files, used only for matching on this machine. `clean` = each text (`notes`, then each file) put through `redact(text, private=(profile.name, root.name))` on its own, the non-empty results joined with a blank line, then cut at a word to 4,000 characters; redacting them together would let a fence left open in one be closed by a fence in the next. A missing or refused notes file is a warning, not an error.
 
 **Tests:** property: load(create(p)) equals p, for any valid profile; each limit; duplicate keys; unquoted `2410.12340`; blank fields; error texts never hold the value (reuse the canary approach of `test_config.py`); every `project_file` refusal, including a link to `~/.ssh/id_rsa`, `../x.md` and `.env`; an existing profile is never overwritten; a linked `scan.json` leaves its target untouched; a technique called like the folder is refused; refs survive removal of a middle entry; a damaged registry → `ProfileError`, file untouched; `clean` holds neither the profile name nor the folder name.
 
@@ -394,7 +396,7 @@ def facts(view: ProfileView) -> ProfileFacts: ...   # at most 20 seed titles
 | `import`, `model` | 0.5 | 0.5 + 0.1 × min(files, 5) |
 | `declared`, `readme` | 0.35 | 1 |
 
-Several terms of one kind: use the one with the most files. Keep the 25 highest with a weight of at least 0.30 (ties: by slug). Then the user's `techniques` replace weights or add terms; 0 removes one; these don't count toward the 25. Hits with a slug the taxonomy no longer has are ignored. `why` holds up to 4 taxonomy terms, strongest kind first, or `notes`, `seed papers`, `README`, `your weight`.
+Several terms of one kind: use the one with the most files. Keep the 25 highest with a weight of at least 0.30 (ties: by slug). Then the user's `techniques` replace weights or add terms; 0 removes one; these don't count toward the 25. A `scan.json` with a hit the taxonomy no longer has counts as none until the next rescan (2.3a). `why` holds up to 4 taxonomy terms, strongest kind first, or `notes`, `seed papers`, `README`, `your weight`.
 
 **Tests:** worked examples (one import in one file → 0.30; `CrossEncoder` in 2 files + README + a model name in 1 file → 0.74, checked by hand in the test); more evidence never lowers a weight (property); overrides win, 0 hides; a notes-only and a seeds-only profile; no `scan.json`; **`facts(...).model_dump_json()` holds no profile name, folder name, path or canary**, and its fields are exactly the five above, so a new field needs a deliberate test change.
 
