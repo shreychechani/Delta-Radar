@@ -29,7 +29,7 @@ retrieval:
 
 agents:
   llm-agents: {name: LLM agent, aliases: [language agent, autonomous agent, agentic workflow, language model agent, agentic AI, agentic system], packages: [langgraph, smolagents, crewai, autogen, pyautogen, openai-agents, agents, pydantic-ai, google-adk, claude-agent-sdk, strands-agents], npm: ['@langchain/langgraph', '@openai/agents', '@anthropic-ai/claude-agent-sdk', '@mastra/core', mastra], symbols: [AgentExecutor, create_react_agent, CodeAgent, StateGraph]}
-  tool-use: {name: Tool use, aliases: [tool calling, function calling, API calling, tool learning, tool-augmented], symbols: [tool_choice, bind_tools, tool_calls, function_call]}
+  tool-use: {name: Tool use, aliases: [tool calling, function calling, API calling, tool learning, tool-augmented], symbols: [tool_choice, bind_tools, tool_calls, function_call, toolChoice, activeTools, isStepCount, stepCountIs, hasToolCall]}
   mcp: {name: Model Context Protocol, aliases: [MCP], packages: [mcp, fastmcp], npm: ['@modelcontextprotocol/sdk'], symbols: [FastMCP]}
   multi-agent-systems: {name: Multi-agent system, aliases: [multi-agent collaboration, multi-agent debate, multi-agent LLM, agent orchestration], packages: [crewai, autogen, camel-ai, metagpt]}
   agent-memory: {name: Agent memory, aliases: [memory-augmented agent, episodic memory, long-term memory], packages: [mem0ai, mem0, letta, zep-python, langmem]}
@@ -41,13 +41,13 @@ agents:
   user-simulation: {name: User simulation, aliases: [simulated user, social simulation, generative agent, LLM-based simulation]}
   prompt-optimization: {name: Prompt optimization, aliases: [automatic prompt engineering, prompt evolution, DSPy], packages: [dspy, dspy-ai, textgrad], symbols: [MIPROv2, BootstrapFewShot, GEPA]}
   test-generation: {name: Unit test generation, aliases: [automated test generation, test case generation, fuzzing]}
-  dialogue-systems: {name: Dialogue system, aliases: [conversational agent, task-oriented dialogue, chatbot, multi-turn conversation], packages: [rasa]}
+  dialogue-systems: {name: Dialogue system, aliases: [conversational agent, task-oriented dialogue, chatbot, multi-turn conversation], packages: [rasa], npm: ['@ai-sdk/react']}
   personalization: {name: LLM personalization, aliases: [personalized language model, user modeling, personalized generation]}
 
 inference:
   speculative-decoding: {name: Speculative decoding, aliases: [speculative sampling, draft model, assisted generation, speculative execution], symbols: [assistant_model, num_speculative_tokens, speculative_model, speculative_config]}
   kv-cache: {name: KV cache, aliases: [key-value cache, prefix caching, cache eviction, context caching], packages: [lmcache], symbols: [past_key_values, enable_prefix_caching, DynamicCache, StaticCache]}
-  quantization: {name: Quantization, aliases: [post-training quantization, GPTQ, AWQ, SmoothQuant, low-bit], packages: [bitsandbytes, auto-gptq, autoawq, gptqmodel, llmcompressor, optimum-quanto, torchao, neural-compressor], symbols: [BitsAndBytesConfig, load_in_4bit, load_in_8bit, GPTQConfig, AwqConfig, quantize_dynamic]}
+  quantization: {name: Quantization, aliases: [post-training quantization, quantizing, GPTQ, AWQ, SmoothQuant, low-bit], packages: [bitsandbytes, auto-gptq, autoawq, gptqmodel, llmcompressor, optimum-quanto, torchao, neural-compressor], symbols: [BitsAndBytesConfig, load_in_4bit, load_in_8bit, GPTQConfig, AwqConfig, quantize_dynamic]}
   quantization-aware-training: {name: Quantization-aware training, aliases: [QAT, BitNet, 1-bit LLM, ternary weight, binary neural network], symbols: [prepare_qat]}
   pruning: {name: Model pruning, aliases: [structured pruning, network pruning, weight sparsity, sparse neural network, lottery ticket], packages: [torch-pruning, sparseml], symbols: [l1_unstructured, global_unstructured, ln_structured]}
   knowledge-distillation: {name: Knowledge distillation, aliases: [model distillation, distillation loss, teacher-student, on-policy distillation], packages: [torchdistill], symbols: [distillation_loss, DistillationTrainer]}
@@ -58,7 +58,7 @@ inference:
   decoding-strategies: {name: Decoding strategy, aliases: [nucleus sampling, contrastive decoding, beam search, min-p sampling], symbols: [num_beams, contrastive_search]}
   early-exit: {name: Early exit, aliases: [early exiting, adaptive computation, layer skipping, dynamic inference, dynamic depth]}
   model-compression: {name: Model compression, aliases: [low-rank factorization, tensor decomposition, compressed language model]}
-  mixture-of-experts: {name: Mixture of experts, aliases: [MoE, mixture-of-experts model, expert routing, sparse expert], symbols: [num_experts_per_tok, num_local_experts], models: [mixtral, deepseek-v3, deepseek-v2]}
+  mixture-of-experts: {name: Mixture of experts, aliases: [MoE, mixture-of-experts model, expert routing, sparse expert], symbols: [num_experts_per_tok, num_local_experts]}
   model-routing: {name: LLM routing, aliases: [model routing, model cascade, LLM cascade, query routing], packages: [routellm, semantic-router]}
   prompt-compression: {name: Prompt compression, aliases: [token pruning, context compression, token merging, visual token reduction], packages: [llmlingua]}
   ml-compilers: {name: Deep learning compiler, aliases: [machine learning compiler, graph compilation, kernel fusion, tensor compiler], packages: [apache-tvm, tvm, triton, iree-compiler, torch-tensorrt, openvino]}
@@ -94,7 +94,7 @@ training:
   decentralized-training: {name: Decentralized training, aliases: [low-communication training, DiLoCo, fault-tolerant training, elastic training], packages: [hivemind]}
   generalization-theory: {name: Generalization theory, aliases: [implicit bias, neural tangent kernel, loss landscape, double descent, grokking, generalization bound]}
   scaling-laws: {name: Scaling law, aliases: [compute-optimal, neural scaling]}
-  pretraining: {name: Language model pretraining, aliases: [LLM pre-training, LLM pretraining, continual pre-training, continued pretraining, mid-training], packages: [nanotron, litgpt]}
+  pretraining: {name: Language model pretraining, aliases: [LLM pre-training, LLM pretraining, continual pre-training, continued pretraining, mid-training], packages: [nanotron, litgpt], symbols: [CausalSelfAttention]}
 
 models:
   state-space-models: {name: State space model, aliases: [SSM, Mamba model, Mamba-based, Mamba block, Mamba2, vision Mamba, selective state space], packages: [mamba-ssm], models: [mamba-130m, mamba-370m, mamba-790m, mamba-1.4b, mamba-2.8b, mamba2, falcon-mamba, jamba]}
@@ -190,7 +190,7 @@ vision:
   autonomous-driving: {name: Autonomous driving, aliases: [self-driving, trajectory prediction, motion forecasting, BEV, end-to-end driving], packages: [nuscenes-devkit, carla]}
 
 generative:
-  diffusion-models: {name: Diffusion model, aliases: [denoising diffusion, DDPM, score-based generative, latent diffusion, Stable Diffusion, classifier-free guidance], packages: [diffusers, k-diffusion], symbols: [DDPMScheduler, DDIMScheduler, StableDiffusionPipeline, UNet2DConditionModel, guidance_scale]}
+  diffusion-models: {name: Diffusion model, aliases: [denoising diffusion, DDPM, score-based generative, latent diffusion, Stable Diffusion, classifier-free guidance], packages: [diffusers, k-diffusion], symbols: [DDPMScheduler, DDIMScheduler, StableDiffusionPipeline, UNet2DConditionModel, guidance_scale, GaussianDiffusion]}
   flow-matching: {name: Flow matching, aliases: [rectified flow, stochastic interpolant], packages: [torchcfm, flow-matching], symbols: [FlowMatchEulerDiscreteScheduler]}
   image-generation: {name: Image generation, aliases: [text-to-image, image synthesis, T2I], symbols: [StableDiffusionXLPipeline, FluxPipeline, AutoPipelineForText2Image], models: [flux.1, flux.2, stable-diffusion, sdxl, dall-e, gpt-image, imagen]}
   image-editing: {name: Image editing, aliases: [instruction-based editing, ControlNet, controllable generation, DreamBooth, textual inversion, subject-driven generation], packages: [controlnet-aux], symbols: [ControlNetModel, StableDiffusionControlNetPipeline, StableDiffusionImg2ImgPipeline]}
@@ -262,7 +262,7 @@ science:
   protein-structure: {name: Protein structure prediction, aliases: [AlphaFold, protein folding, protein complex prediction, protein structure], packages: [openfold, colabfold, boltz, chai-lab, biotite], models: [esmfold, alphafold]}
   protein-language-models: {name: Protein language model, aliases: [protein representation, ESM-2, ESM2, ESM3, protein function prediction], packages: [fair-esm, esm], models: [esm2, esm3, prot-t5, protbert, progen, ankh]}
   protein-design: {name: Protein design, aliases: [protein engineering, antibody design, inverse folding, de novo protein, binder design, enzyme design], packages: [rfdiffusion, abnumber, pyrosetta], models: [proteinmpnn, ligandmpnn, rfdiffusion]}
-  molecule-generation: {name: Molecule generation, aliases: [molecular generation, de novo drug design, molecular design, molecular optimization, SMILES], packages: [rdkit, selfies, molsets, guacamol, reinvent], symbols: [MolFromSmiles]}
+  molecule-generation: {name: Molecule generation, aliases: [molecular generation, de novo drug design, molecular design, molecular optimization], packages: [selfies, molsets, guacamol, reinvent]}
   molecular-properties: {name: Molecular property prediction, aliases: [molecular representation, molecular fingerprint, ADMET, QSAR], packages: [deepchem, chemprop, molfeat], symbols: [GetMorganFingerprintAsBitVect], models: [chemberta, molformer, unimol]}
   drug-discovery: {name: Drug discovery, aliases: [virtual screening, drug-target interaction, drug repurposing, hit identification], packages: [pytdc, tdc, deeppurpose]}
   molecular-docking: {name: Molecular docking, aliases: [protein-ligand binding, binding affinity prediction, binding affinity, DiffDock], packages: [vina, posebusters, plip], models: [diffdock, gnina]}

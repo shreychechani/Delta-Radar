@@ -24,7 +24,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] 1.4c `ingest.py`, `dradar fetch`, first part of `tests/test_no_leak.py` — done (reviewer finding fixed; security gate green). Real 30-day run: 16,396 papers, 33 arXiv and 36 Hugging Face requests (model download included), preparing 37 papers/s (7 days ≈ 105 s, limit 180 s), re-run sent no requests. The clock-set-ahead case was fixed in 2.0.
 
 ## Phase 2 — Profiles
-- [ ] Plan `docs/plans/phase-2.md` — approved
+- [x] Plan `docs/plans/phase-2.md` — approved
 - [x] 2.0 Three leftovers from Phase 1 — done (reviewer APPROVE; security gate green)
 - [x] 2.1a YAML reader, taxonomy matcher, IDF — done (reviewer APPROVE; security gate green). Open for the architect: a user phrase like C++ matches every lone 'c'.
 - [x] 2.1b `techniques.yaml` — done (reviewer APPROVE; security gate green)
@@ -38,7 +38,23 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] 2.4b `dradar init` — done (reviewer findings fixed, APPROVE; security gate green)
 - [x] 2.4c `dradar profile`; seeds in `dradar fetch` — done (reviewer findings fixed; security gate green)
 - [x] 2.5b No-leak test on a sample repo; audit-hook test — done (reviewer findings fixed; security gate green)
-- [ ] 2.6 Five real repos, with Shrey (no code)
+- [x] 2.6 Five real repos — done with a change Shrey asked for: five public repos from the internet and a notes-only case, judged by Claude, not by Shrey. Expected subjects were written down before the first run. The first run failed (TypeScript app, training code, diffusion code and one notes term missed; wrong molecule-generation and mixture-of-experts evidence); two rounds of `techniques.yaml` fixes followed. Result against the guide (at most 2 wrong in the top 10, nothing central missing): karpathy/nanoGPT passes; 567-labs/instructor passes, just (code generation and vision-language model are doubtful); sokrypton/ColabFold passes (no sequence-alignment technique exists to list); lucidrains/denoising-diffusion-pytorch passes, just (energy-based model and GAN are wrong, from one README mention; image generation is missing); vercel/ai-chatbot passes (reasoning model is missing); the notes-only case passes. Scans took about 1 s or less. These six are no longer unseen data. After review, one more edit beyond the two rounds: the `ai` package was too broad a sign of tool use and was replaced by the SDK's tool-loop names.
+
+## Phase 3 — Radar
+- [x] Plan `docs/plans/phase-3.md` — approved by Shrey's standing go-ahead ("just do"), given before the plan was written; Shrey has not read it. Was `planned` (D1 to D14 set to the recommended options). Build in the order below.
+- [ ] 3.0 Leftovers: comment and journal fields for trusted venues, votes for papers not stored yet, `first_seen` (migration 3); close the C++ note of 2.1a
+- [ ] 3.1a `match/candidates.py`: the local score; `[match]` and `[radar]` in config
+- [ ] 3.1b `match/work.py`: from a profile and the store to candidates
+- [ ] 3.2a `match/threshold.py`; saving runs, shown papers and feedback
+- [ ] 3.2b `radar.py`: one basic-mode run
+- [ ] 3.3a `dradar radar` in the terminal, with the empty state and `--json`
+- [ ] 3.2c `prompts/rerank.txt`, `match/rerank.py` (stubbed provider; the live test is optional and needs Shrey's OK)
+- [ ] 3.2d Key mode in `dradar radar`
+- [ ] 3.3b Markdown digest, `--all`
+- [ ] 3.4a Full-text search over history (FTS5, migration 4)
+- [ ] 3.4b `dradar history`, `find`, `useful`, `skip`
+- [ ] 3.5 No-leak and audit-hook tests over whole radar runs
+- [ ] 3.6 Set the cut-offs on real papers; prove the acceptance list (needs 2.6)
 
 ## Later phases
 See `docs/BUILD_PLAN.md`. The architect adds each phase's tasks here when its plan is approved.

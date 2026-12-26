@@ -58,3 +58,22 @@ def test_no_phrase_belongs_to_two_techniques(taxonomy: Taxonomy):
         for phrase in (t.name, *t.aliases):
             owners.setdefault(tuple(map(_normal, _tokens(phrase))), set()).add(slug)
     assert {key: slugs for key, slugs in owners.items() if len(slugs) > 1} == {}
+
+
+# Task 2.6: what public repositories showed to be missing or wrong.
+def test_ai_sdk_and_training_code_are_recognised():
+    taxonomy = load_taxonomy()
+    assert "tool-use" in taxonomy.for_symbol("isStepCount")
+    assert not taxonomy.for_npm("ai")  # text generation alone is not tool use
+    assert "dialogue-systems" in taxonomy.for_npm("@ai-sdk/react")
+    assert "pretraining" in taxonomy.for_symbol("CausalSelfAttention")
+    assert "diffusion-models" in taxonomy.for_symbol("GaussianDiffusion")
+    assert taxonomy.mentions("how quantizing the KV cache changes it")["quantization"] == 1
+
+
+def test_using_a_tool_or_model_is_not_working_on_the_technique():
+    taxonomy = load_taxonomy()
+    assert "molecule-generation" not in taxonomy.for_symbol("MolFromSmiles")
+    assert "molecule-generation" not in taxonomy.for_package("rdkit")
+    assert taxonomy.for_model("mistralai/mixtral-8x7b") is None
+    assert taxonomy.for_model("deepseek-v3") is None
