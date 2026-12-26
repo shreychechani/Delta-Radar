@@ -78,6 +78,18 @@ def test_paper_defaults():
     assert (made.version, made.authors, made.categories, made.code_url) == (1, (), (), None)
 
 
+@pytest.mark.parametrize("field", ["comment", "journal_ref"])
+def test_a_long_note_is_cleaned_then_cut_and_never_rejects_the_paper(field):
+    fields: dict[str, Any] = {"id": "2603.00001", "source": "arxiv", "title": "T", "abstract": "A"}
+    fields["published"] = datetime(2026, 3, 9, tzinfo=UTC)
+    assert getattr(Paper(**fields), field) == ""
+    note = "  Accepted\n at\x07 NeurIPS " + "x" * 5_000
+
+    paper = Paper.model_validate(fields | {field: note})
+
+    assert getattr(paper, field) == ("Accepted at NeurIPS " + "x" * 5_000)[:500]
+
+
 def test_paper_text_is_cleaned_and_empty_authors_dropped():
     made = paper(title=" A\n title ", abstract="x\x00 y", authors=["  Ada\tL ", " ", "\u200b"])
     assert (made.title, made.abstract, made.authors) == ("A title", "x y", ("Ada L",))

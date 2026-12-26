@@ -149,6 +149,8 @@ def _paper(entry: Any) -> Paper | None:  # feedparser has no useful types
             categories=tuple(dict.fromkeys(term for term in terms if is_category(term))),
             published=datetime.fromisoformat(entry["published"]),
             code_url=find_code_url(entry.get("arxiv_comment"), entry["summary"]),
+            comment=entry.get("arxiv_comment") or "",
+            journal_ref=entry.get("arxiv_journal_ref") or "",
         )
     except (AttributeError, KeyError, TypeError, ValueError):  # pydantic's is a ValueError
         return None

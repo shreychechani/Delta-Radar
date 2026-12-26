@@ -26,7 +26,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 ## Phase 2 — Profiles
 - [x] Plan `docs/plans/phase-2.md` — approved
 - [x] 2.0 Three leftovers from Phase 1 — done (reviewer APPROVE; security gate green)
-- [x] 2.1a YAML reader, taxonomy matcher, IDF — done (reviewer APPROVE; security gate green). Open for the architect: a user phrase like C++ matches every lone 'c'.
+- [x] 2.1a YAML reader, taxonomy matcher, IDF — done (reviewer APPROVE; security gate green). Closed in 3.0: a user phrase like C++ can't match a lone 'c', because `Profile.techniques` only accepts plain words, so it is refused before the matcher.
 - [x] 2.1b `techniques.yaml` — done (reviewer APPROVE; security gate green)
 - [x] 2.5a `redact.py` — done (reviewer blocker fixed, APPROVE; security gate green). Known leaks are listed in the redact.py docstring; `dradar profile` must show the user what is left.
 - [x] 2.2a `repo_scan.py`: safe file walk, Python, notebooks — done (reviewer findings fixed; security gate green)
@@ -42,7 +42,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 
 ## Phase 3 — Radar
 - [x] Plan `docs/plans/phase-3.md` — approved by Shrey's standing go-ahead ("just do"), given before the plan was written; Shrey has not read it. Was `planned` (D1 to D14 set to the recommended options). Build in the order below.
-- [ ] 3.0 Leftovers: comment and journal fields for trusted venues, votes for papers not stored yet, `first_seen` (migration 3); close the C++ note of 2.1a
+- [x] 3.0 Leftovers: comment and journal fields for trusted venues, votes for papers not stored yet, `first_seen` (migration 3) — done (reviewer APPROVE; security gate green). C++ note of 2.1a closed.
 - [ ] 3.1a `match/candidates.py`: the local score; `[match]` and `[radar]` in config
 - [ ] 3.1b `match/work.py`: from a profile and the store to candidates
 - [ ] 3.2a `match/threshold.py`; saving runs, shown papers and feedback

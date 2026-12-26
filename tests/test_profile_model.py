@@ -207,6 +207,11 @@ def test_a_technique_called_like_the_folder_is_refused(root, key):
         create_profile(root.parent / "my-rag-app", Profile(name="x", techniques={key: 1.0}))
 
 
+@pytest.mark.parametrize("term", ["C++", "C#"])
+def test_a_term_that_would_match_a_lone_letter_never_reaches_the_matcher(root, term):
+    assert "plain words" in error_for(root, f"name: x\ntechniques: {{'{term}': 1}}\n")
+
+
 def test_a_technique_called_like_the_profile_is_refused(root):
     text = "name: zebra lab\ntechniques: {zebra lab: 1}\n"
     assert "plain words" in error_for(root, text)
