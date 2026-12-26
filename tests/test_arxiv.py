@@ -278,6 +278,15 @@ def test_recorded_ids():
     assert papers["hep-th/9901001"].abstract.startswith("We explicitly")
 
 
+def test_recorded_comment_and_journal_reference():
+    papers = {paper.id: paper for paper in parse_feed(recorded("ids.xml")).papers}
+    string = papers["hep-th/9901001"]
+    assert string.comment == "13 pages + 4 eps figures, PTPTeX, typographical errors corrected"
+    assert string.journal_ref == "Prog.Theor.Phys.101:1155-1164,1999"
+    assert papers["1706.03762"].comment == "15 pages, 5 figures"
+    assert papers["1706.03762"].journal_ref == ""
+
+
 def test_recorded_day():
     page = parse_feed(recorded("day.xml"))
     assert (page.total, page.count, len(page.papers)) == (19, 5, 5)

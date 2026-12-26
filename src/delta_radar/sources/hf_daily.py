@@ -1,4 +1,4 @@
-"""Hugging Face Daily Papers: votes and code links for papers we already have.
+"""Hugging Face Daily Papers: votes and code links.
 
 The endpoint is in https://huggingface.co/.well-known/openapi.md. No token is read or
 sent. Everything in an answer is untrusted.

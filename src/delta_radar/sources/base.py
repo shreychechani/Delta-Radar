@@ -92,6 +92,8 @@ CodeUrl = Annotated[
     ),
 ]
 _CleanStr = Annotated[str, BeforeValidator(_clean_value)]
+# Cut, not refused: a long note never rejects a paper.
+_Note = Annotated[_CleanStr, AfterValidator(lambda text: text[:500])]
 
 
 def find_code_url(*texts: str | None) -> str | None:
@@ -120,6 +122,8 @@ class Paper(BaseModel):
     categories: Annotated[tuple[_CleanStr, ...], AfterValidator(_drop_empty)] = ()
     published: AwareDatetime  # when version 1 was submitted
     code_url: CodeUrl | None = None
+    comment: _Note = ""  # arXiv's note, such as "Accepted at ..."
+    journal_ref: _Note = ""
 
 
 class PaperSignal(BaseModel):

@@ -75,6 +75,9 @@ def test_a_new_paper_is_inserted(store: Store):
             LINK,
             "2026-03-10T12:00:00.000000+00:00",
             None,
+            "",
+            "",
+            "2026-03-10T12:00:00.000000+00:00",
         )
     ]
 
@@ -252,6 +255,55 @@ def test_signals_set_votes_and_fill_only_an_empty_code_link(store: Store):
     assert store.save_papers([_paper()], at=LATER) == SaveCounts(0, 0)
 
 
+def test_a_comment_and_journal_reference_are_stored_and_updated(store: Store):
+    store.save_papers([_paper(comment="Submitted to NeurIPS")], at=AT)
+    sql = "SELECT comment, journal_ref FROM papers"
+
+    changed = _paper(comment="Accepted at NeurIPS", journal_ref="Proc. 2026")
+    assert store.save_papers([changed], at=LATER) == SaveCounts(0, 1)
+
+    assert _rows(store, sql) == [("Accepted at NeurIPS", "Proc. 2026")]
+    before = _dump(store)
+    assert store.save_papers([changed], at=LATER + timedelta(days=1)) == SaveCounts(0, 0)
+    assert _dump(store) == before
+
+
+@pytest.mark.parametrize(("own", "expected"), [(None, "https://github.com/c/d"), (LINK, LINK)])
+def test_a_signal_saved_before_its_paper_applies_when_it_arrives(
+    store: Store, own: str | None, expected: str
+):
+    signal = PaperSignal(paper_id="2603.00001", upvotes=7, code_url="https://github.com/c/d")
+    store.save_signals([signal], source="hf_daily", day=DAY, at=AT)
+
+    store.save_papers([_paper(code_url=own), _paper("2603.00002")], at=LATER)
+
+    assert _rows(store, "SELECT id, hf_upvotes, code_url FROM papers ORDER BY id") == [
+        ("2603.00001", 7, expected),
+        ("2603.00002", None, None),
+    ]
+    assert store.save_papers([_paper(code_url=own)], at=LATER) == SaveCounts(0, 0)
+
+
+def test_the_newest_signal_for_a_missing_paper_is_the_one_kept(store: Store):
+    for votes in (3, 9):
+        signal = PaperSignal(paper_id="2603.00001", upvotes=votes)
+        store.save_signals([signal], source="hf_daily", day=DAY, at=AT)
+
+    store.save_papers([_paper()], at=LATER)
+
+    assert _rows(store, "SELECT hf_upvotes, code_url FROM papers") == [(9, None)]
+
+
+def test_first_seen_survives_an_update(store: Store):
+    store.save_papers([_paper()], at=AT)
+
+    store.save_papers([_paper(version=3)], at=LATER)
+
+    assert _rows(store, "SELECT first_seen, fetched_at FROM papers") == [
+        ("2026-03-10T12:00:00.000000+00:00", "2026-03-11T01:00:00.000000+00:00")
+    ]
+
+
 def test_a_changed_abstract_or_title_removes_the_vector(store: Store):
     store.save_papers([_paper(), _paper("2603.00002"), _paper("2603.00003")], at=AT)
     _embed(store, "2603.00001", "2603.00002", "2603.00003")
@@ -356,11 +408,44 @@ def test_a_version_1_database_upgrades_and_keeps_its_rows(
             )
 
     with Store(path) as new:
-        assert _rows(new, "PRAGMA user_version") == [(2,)]
+        assert _rows(new, "PRAGMA user_version") == [(len(MIGRATIONS),)]
         assert _rows(new, "SELECT id, hf_upvotes FROM papers") == [("2512.01234", None)]
         assert _rows(new, "SELECT paper_id FROM cards") == [("2512.01234",)]
         assert _rows(new, "SELECT COUNT(*) FROM usage") == [(1,)]
         assert _rows(new, "SELECT name FROM sqlite_master WHERE name = 'papers_by_published'")
+
+
+def test_a_version_2_database_upgrades_keeps_its_rows_and_asks_for_days_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    path = tmp_path / "delta.db"
+    with monkeypatch.context() as patched:
+        patched.setattr(store_module, "MIGRATIONS", MIGRATIONS[:2])
+        with Store(path) as old:
+            old._db.execute(
+                "INSERT INTO papers (id, source, title, abstract, published, fetched_at)"
+                " VALUES ('2512.01234', 'arxiv', 'T', 'A', '2026-01-01', '2026-01-02')"
+            )
+            old._db.execute(
+                "INSERT INTO embeddings VALUES ('2512.01234', ?, ?)", (MODEL, b"vector")
+            )
+            old._db.execute(
+                "INSERT INTO runs (run_id, kind, run_mode, step, created_at)"
+                " VALUES ('r', 'radar', 'basic', 'done', '2026-01-02')"
+            )
+            old._db.execute(
+                "INSERT INTO fetched_days VALUES ('arxiv', 'cs.IR', '2026-03-09', 1, ?)",
+                ("2026-03-10T12:00:00+00:00",),
+            )
+
+    with Store(path) as new:
+        assert _rows(new, "PRAGMA user_version") == [(len(MIGRATIONS),)]
+        assert _rows(new, "SELECT id, comment, journal_ref, first_seen FROM papers") == [
+            ("2512.01234", "", "", "2026-01-02")
+        ]
+        assert _rows(new, "SELECT COUNT(*) FROM embeddings") == [(1,)]
+        assert _rows(new, "SELECT run_id, params_json FROM runs") == [("r", "{}")]
+        assert new.fetched_days("arxiv", DAY) == {}
 
 
 def test_recent_texts_are_the_newest_first(store: Store):

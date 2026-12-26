@@ -73,7 +73,24 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         "ALTER TABLE papers ADD COLUMN hf_upvotes INTEGER",
         "CREATE INDEX papers_by_published ON papers (published)",
     ),
+    (
+        "ALTER TABLE papers ADD COLUMN comment TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE papers ADD COLUMN journal_ref TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE papers ADD COLUMN first_seen TEXT NOT NULL DEFAULT ''",
+        "UPDATE papers SET first_seen = fetched_at",
+        # Votes and code links, kept for papers that have not arrived yet.
+        """CREATE TABLE hf_signals (paper_id TEXT PRIMARY KEY, upvotes INTEGER NOT NULL,
+          code_url TEXT, seen_at TEXT NOT NULL)""",
+        "ALTER TABLE runs ADD COLUMN params_json TEXT NOT NULL DEFAULT '{}'",
+        # Ask for recent days once more, which fills the new columns.
+        "DELETE FROM fetched_days",
+    ),
 )
+
+_APPLY_WAITING_SIGNAL = """UPDATE papers SET (hf_upvotes, code_url) =
+  (SELECT upvotes, COALESCE(papers.code_url, hf_signals.code_url) FROM hf_signals
+   WHERE hf_signals.paper_id = papers.id)
+WHERE id = ? AND EXISTS (SELECT 1 FROM hf_signals WHERE hf_signals.paper_id = papers.id)"""
 
 # A paper has no vector from this model yet.
 _NOT_EMBEDDED = """NOT EXISTS (SELECT 1 FROM embeddings
@@ -229,8 +246,13 @@ class Store:
     def save_signals(
         self, signals: Sequence[PaperSignal], *, source: str, day: date, at: datetime
     ) -> None:
-        """Add votes and code links to stored papers. Unknown papers are ignored."""
+        """Add votes and code links to stored papers, and keep them for later arrivals."""
         with self._transaction():
+            self._db.executemany(
+                "INSERT OR REPLACE INTO hf_signals (paper_id, upvotes, code_url, seen_at)"
+                " VALUES (?, ?, ?, ?)",
+                [(s.paper_id, s.upvotes, s.code_url, _timestamp(at)) for s in signals],
+            )
             self._db.executemany(
                 "UPDATE papers SET hf_upvotes = ?, code_url = COALESCE(code_url, ?) WHERE id = ?",
                 [(signal.upvotes, signal.code_url, signal.paper_id) for signal in signals],
@@ -341,7 +363,7 @@ class Store:
         for paper in papers:
             stored = self._db.execute(
                 "SELECT version, source, title, abstract, authors, categories, published,"
-                " code_url FROM papers WHERE id = ?",
+                " comment, journal_ref, code_url FROM papers WHERE id = ?",
                 (paper.id,),
             ).fetchone()
             if stored is not None and paper.version < stored[0]:
@@ -355,6 +377,8 @@ class Store:
                 json.dumps(paper.authors, ensure_ascii=False),
                 json.dumps(paper.categories, ensure_ascii=False),
                 _timestamp(paper.published),
+                paper.comment,
+                paper.journal_ref,
                 code_url,
             )
             if stored == incoming:
@@ -362,16 +386,18 @@ class Store:
             if stored is None:
                 self._db.execute(
                     "INSERT INTO papers (version, source, title, abstract, authors, categories,"
-                    " published, code_url, fetched_at, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (*incoming, _timestamp(at), paper.id),
+                    " published, comment, journal_ref, code_url, fetched_at, first_seen, id)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (*incoming, _timestamp(at), _timestamp(at), paper.id),
                 )
+                self._db.execute(_APPLY_WAITING_SIGNAL, (paper.id,))
                 new += 1
                 continue
             # UPDATE, not REPLACE: a replaced row would take its cards and claims with it.
             self._db.execute(
                 "UPDATE papers SET version = ?, source = ?, title = ?, abstract = ?,"
-                " authors = ?, categories = ?, published = ?, code_url = ?, fetched_at = ?"
-                " WHERE id = ?",
+                " authors = ?, categories = ?, published = ?, comment = ?, journal_ref = ?,"
+                " code_url = ?, fetched_at = ? WHERE id = ?",
                 (*incoming, _timestamp(at), paper.id),
             )
             if stored[2:4] != (paper.title, paper.abstract):
