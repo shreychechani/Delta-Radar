@@ -3,7 +3,7 @@
 import json
 from collections import Counter
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -16,6 +16,7 @@ from delta_radar.profile.build import (
     Seed,
     _weigh_all,
     facts,
+    fingerprint,
     load_view,
     rescan,
 )
@@ -390,3 +391,31 @@ def test_the_title_of_a_seed_with_an_id_stays(root: Path, store: Store):
     store.save_papers([paper("2401.00001", title)], at=NOW)
     make_profile(root, seeds=["2401.00001"])
     assert facts(view_of(root, store)).seed_titles == (title,)
+
+
+# --- fingerprint ---
+
+
+def test_the_fingerprint_changes_with_what_the_profile_says(root: Path):
+    make_profile(root, notes="one", bibtex="refs.bib", notes_files=["notes.md"])
+    (root / "notes.md").write_text("A note.", encoding="utf-8")
+    bib = "@article{a, title={First title}}"
+    (root / "refs.bib").write_text(bib, encoding="utf-8")
+    scanned(root)
+    first = fingerprint(root)
+
+    save_scan(root, RepoScan(files=3, complete=True, hits=()), at=NOW + timedelta(days=9))
+    assert fingerprint(root) == first  # only the time changed
+
+    seen = {first}
+    (root / "notes.md").write_text("Another note.", encoding="utf-8")
+    seen.add(fingerprint(root))
+    (root / "refs.bib").write_text("@article{a, title={Second title}}", encoding="utf-8")
+    seen.add(fingerprint(root))
+    scanned(root, hit("vector-databases", "import", "chromadb"))
+    seen.add(fingerprint(root))
+    path = root / ".delta/profile.yaml"
+    path.write_text(path.read_text(encoding="utf-8").replace('"one"', '"two"'), encoding="utf-8")
+    seen.add(fingerprint(root))
+
+    assert len(seen) == 5

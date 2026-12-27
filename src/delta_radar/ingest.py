@@ -15,6 +15,7 @@ from delta_radar.config import Config
 from delta_radar.embed import (
     MODEL_ID,
     Embedder,
+    EmbedError,
     download_model,
     model_ready,
     paper_text,
@@ -209,7 +210,11 @@ def refresh(
     warnings = _read_hugging_face(store, wanted_days, now, report) if config.hf_daily else ()
     if seeds:  # before the vectors are made, so that seeds get theirs
         warnings += look_up_seeds(store, seeds, now)
-    embedded = prepare(store, report)
+    try:
+        embedded = prepare(store, report)
+    except EmbedError as error:
+        error.warnings = warnings  # or what Hugging Face and the seeds had to say is lost
+        raise
     return FetchReport(
         days=days,
         new=new,

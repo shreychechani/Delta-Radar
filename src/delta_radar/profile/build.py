@@ -8,6 +8,8 @@ ProfileView is for this machine. facts() is the only way from it to a model or a
 result.
 """
 
+import hashlib
+import json
 import math
 import re
 import unicodedata
@@ -117,6 +119,21 @@ def rescan(root: Path, taxonomy: Taxonomy, *, now: datetime) -> RepoScan:
     scan = scan_repo(root, taxonomy)
     save_scan(root, scan, at=now)
     return scan
+
+
+def fingerprint(root: Path) -> str:
+    """Changes when what the profile says about the project changes."""
+    profile = load_profile(root)
+    seeds = read_seeds(root, profile)
+    saved = load_scan(root)
+    said = [
+        profile.model_dump(mode="json"),
+        read_notes(root, profile).raw,
+        seeds.ids,
+        seeds.titles,
+        None if saved is None else saved[0].model_dump(mode="json"),  # without its time
+    ]
+    return hashlib.sha256(json.dumps(said, sort_keys=True).encode()).hexdigest()
 
 
 def _weigh_all(
