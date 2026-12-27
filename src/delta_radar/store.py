@@ -153,6 +153,31 @@ def _timestamp(moment: datetime) -> str:
     return moment.astimezone(UTC).isoformat(timespec="microseconds")
 
 
+def _window_paper(row: tuple) -> WindowPaper:
+    """A TypeError or ValueError means the row is damaged."""
+    paper_id, title, abstract, authors, comment, journal_ref, published, first_seen = row[:8]
+    code_url, upvotes = row[8:]
+    names = json.loads(authors)
+    if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+        raise ValueError
+    arrived = datetime.fromisoformat(first_seen)
+    submitted = datetime.fromisoformat(published)
+    if submitted.utcoffset() is None or arrived.utcoffset() is None:
+        raise ValueError
+    return WindowPaper(
+        paper_id,
+        title,
+        abstract,
+        tuple(names),
+        comment,
+        journal_ref,
+        submitted,
+        arrived,
+        code_url,
+        upvotes,
+    )
+
+
 def _version(db: sqlite3.Connection) -> int:
     """The schema version, refusing a database newer than this code."""
     version = db.execute("PRAGMA user_version").fetchone()[0]
@@ -298,6 +323,30 @@ class Store:
         """Papers published at or after since."""
         sql = "SELECT COUNT(*) FROM papers WHERE published >= ?"
         return self._query(sql, (_timestamp(since),))[0][0]
+
+    def window_papers(self, since: datetime, limit: int = 50_000) -> list[WindowPaper]:
+        """Papers published at or after since, newest first."""
+        rows = self._query(
+            "SELECT id, title, abstract, authors, comment, journal_ref, published, first_seen,"
+            " code_url, hf_upvotes FROM papers WHERE published >= ?"
+            " ORDER BY published DESC, id DESC LIMIT ?",
+            (_timestamp(since), limit),
+        )
+        # Raise outside the except block, as elsewhere: the error holds text from the file.
+        try:
+            return [_window_paper(row) for row in rows]
+        except (TypeError, ValueError):
+            pass
+        raise StoreError(f"The database at {self._path} holds a damaged paper record.")
+
+    def vectors(self, model: str, ids: Sequence[str]) -> dict[str, bytes]:
+        """The stored vectors from model among these IDs."""
+        rows = self._query(
+            "SELECT paper_id, vector FROM embeddings"
+            " WHERE model = ? AND paper_id IN (SELECT value FROM json_each(?))",
+            (model, json.dumps(list(ids))),
+        )
+        return dict(rows)
 
     def count_to_embed(self, model: str) -> int:
         sql = f"SELECT COUNT(*) FROM papers WHERE {_NOT_EMBEDDED}"  # noqa: S608 (constant)

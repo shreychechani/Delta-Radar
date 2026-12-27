@@ -342,3 +342,27 @@ def test_an_old_seed_with_a_subject_class_is_found_under_arxivs_name(
     net.requests.clear()
     assert fetch_seeds(store, wanted, now=NOW) == report
     assert not net.requests
+
+
+def test_the_embedder_is_loaded_without_a_download_when_the_model_is_there(net: FakeNet):
+    assert isinstance(ingest.load_embedder(download=False), FakeEmbedder)
+
+
+def test_a_missing_model_is_not_downloaded_without_permission(
+    store: Store, net: FakeNet, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    refresh(store, CONFIG, days=1, now=NOW)
+    store._db.execute("DELETE FROM embeddings")
+    downloads: list[int] = []
+    monkeypatch.setattr(ingest, "model_ready", lambda: False)
+    monkeypatch.setattr(ingest, "download_model", lambda: downloads.append(1))
+    steps: list[tuple[str, int, int]] = []
+
+    assert ingest.load_embedder(download=False) is None
+    assert ingest.prepare(store, lambda *step: steps.append(step), download=False) == 0
+    assert (downloads, steps, caplog.messages) == ([], [], [])
+
+    with caplog.at_level(logging.WARNING):
+        assert ingest.prepare(store, lambda *step: None) == 2
+    assert downloads == [1]
+    assert caplog.messages == ["Downloading the matching model once (67 MB)."]

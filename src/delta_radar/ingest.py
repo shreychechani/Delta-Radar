@@ -160,15 +160,24 @@ def look_up_seeds(store: Store, ids: Sequence[str], now: datetime) -> tuple[str,
     )
 
 
-def _prepare(store: Store, report: Progress) -> int:
+def load_embedder(*, download: bool = True) -> Embedder | None:
+    """The matching model. None: it is not on this machine and download is False."""
+    if not model_ready():
+        if not download:
+            return None
+        _log.warning("Downloading the matching model once (67 MB).")
+        download_model()
+    return Embedder()
+
+
+def prepare(store: Store, report: Progress, *, download: bool = True) -> int:
     """A matching vector for every paper that has none. The model is loaded only for that."""
     total = store.count_to_embed(MODEL_ID)
     if not total:
         return 0
-    if not model_ready():
-        _log.warning("Downloading the matching model once (67 MB).")
-        download_model()
-    embedder = Embedder()
+    embedder = load_embedder(download=download)
+    if embedder is None:
+        return 0
     done = 0
     report("Preparing papers", done, total)
     while batch := store.papers_to_embed(MODEL_ID, _BATCH):
@@ -200,7 +209,7 @@ def refresh(
     warnings = _read_hugging_face(store, wanted_days, now, report) if config.hf_daily else ()
     if seeds:  # before the vectors are made, so that seeds get theirs
         warnings += look_up_seeds(store, seeds, now)
-    embedded = _prepare(store, report)
+    embedded = prepare(store, report)
     return FetchReport(
         days=days,
         new=new,

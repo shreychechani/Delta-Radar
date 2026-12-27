@@ -15,6 +15,7 @@ from delta_radar.store import (
     SaveCounts,
     Store,
     StoreError,
+    WindowPaper,
 )
 
 AT = datetime(2026, 3, 10, 12, tzinfo=UTC)
@@ -469,3 +470,65 @@ def test_papers_by_id_gives_only_the_stored_ones(store: Store):
 
     assert found == {"2603.00002": PaperText("2603.00002", 2, "A title", "An abstract")}
     assert store.papers_by_id([]) == {}
+
+
+def test_window_papers_are_newest_first_with_what_the_score_reads(store: Store):
+    old = _paper("2603.00001", published=AT - timedelta(days=9))
+    new = _paper(
+        "2603.00002",
+        published=AT - timedelta(days=1),
+        comment="Accepted",
+        journal_ref="J 1",
+        code_url=LINK,
+    )
+    store.save_papers([old, new], at=AT)
+    store.save_signals([PaperSignal(paper_id=new.id, upvotes=4)], source="hf", day=DAY, at=AT)
+
+    found = store.window_papers(AT - timedelta(days=9))
+
+    assert [paper.paper_id for paper in found] == [new.id, old.id]
+    assert found[0] == WindowPaper(
+        new.id,
+        "A title",
+        "An abstract",
+        ("Ada Lovelace", "Émile"),
+        "Accepted",
+        "J 1",
+        AT - timedelta(days=1),
+        AT,
+        LINK,
+        4,
+    )
+    assert [p.paper_id for p in store.window_papers(AT - timedelta(days=2))] == [new.id]
+    assert [p.paper_id for p in store.window_papers(AT - timedelta(days=9), limit=1)] == [new.id]
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "authors = 'secret'",
+        "authors = '3'",
+        "authors = '[3]'",
+        "published = 'secret'",
+        "first_seen = ''",
+        "first_seen = '2026-03-09T08:00:00'",
+    ],
+)
+def test_a_damaged_paper_is_a_store_error_that_quotes_nothing(store: Store, damage: str):
+    store.save_papers([_paper()], at=AT)
+    store._db.execute(f"UPDATE papers SET {damage}")  # noqa: S608 (constants above)
+
+    with pytest.raises(StoreError, match="damaged paper record") as caught:
+        store.window_papers(AT - timedelta(days=30))
+
+    assert "secret" not in str(caught.value)
+    assert caught.value.__context__ is None
+
+
+def test_vectors_of_one_model_for_the_asked_papers(store: Store):
+    store.save_papers([_paper("2603.00001"), _paper("2603.00002")], at=AT)
+    _embed(store, "2603.00001", "2603.00002")
+
+    assert store.vectors(MODEL, ["2603.00001", "2603.00009"]) == {"2603.00001": b"vector"}
+    assert store.vectors("other", ["2603.00001"]) == {}
+    assert store.vectors(MODEL, []) == {}

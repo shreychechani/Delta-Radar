@@ -44,7 +44,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] Plan `docs/plans/phase-3.md` — approved by Shrey's standing go-ahead ("just do"), given before the plan was written; Shrey has not read it. Was `planned` (D1 to D14 set to the recommended options). Build in the order below.
 - [x] 3.0 Leftovers: comment and journal fields for trusted venues, votes for papers not stored yet, `first_seen` (migration 3) — done (reviewer APPROVE; security gate green). C++ note of 2.1a closed.
 - [x] 3.1a `match/candidates.py`: the local score; `[match]` and `[radar]` in config — done (reviewer APPROVE, finding fixed; security gate green)
-- [ ] 3.1b `match/work.py`: from a profile and the store to candidates
+- [x] 3.1b `match/work.py`: from a profile and the store to candidates — done (reviewer APPROVE, finding fixed; security gate green)
 - [ ] 3.2a `match/threshold.py`; saving runs, shown papers and feedback
 - [ ] 3.2b `radar.py`: one basic-mode run
 - [ ] 3.3a `dradar radar` in the terminal, with the empty state and `--json`
