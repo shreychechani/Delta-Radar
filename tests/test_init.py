@@ -135,7 +135,7 @@ def test_every_question_and_the_result(machine: Machine) -> None:
         "Saved .delta/profile.yaml. It is yours to edit. See everything with: dradar profile\n"
         in out
     )
-    assert f"\n{AGENT}\n\nNext: dradar fetch\n" in out
+    assert f"\n{AGENT}\n\nNext: dradar radar\n" in out
     assert "DRADARCANARY" not in out
 
     profile = load_profile(machine.project)
@@ -536,7 +536,7 @@ def test_seeds_that_cannot_be_looked_up(machine: Machine) -> None:
     assert (
         "The seed papers could not be looked up. They are tried again with the next fetch."
     ) in result.stderr
-    assert "Next: dradar fetch" in result.stdout
+    assert "Next: dradar radar" in result.stdout
 
 
 # --- where it refuses to work ---

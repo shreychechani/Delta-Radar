@@ -52,6 +52,17 @@ def clean_text(text: str) -> str:
     return " ".join(kept.split())  # a dropped character can leave two spaces side by side
 
 
+def shorten(text: str, limit: int) -> str:
+    """At most limit characters: cut at a word, with " …" added."""
+    if len(text) <= limit:
+        return text
+    room = limit - 2
+    head = text[: room + 1]
+    cut = head.rfind(" ")
+    kept = head[:cut].rstrip() if cut > 0 else ""
+    return f"{kept or text[:room]} …"
+
+
 class Answer(NamedTuple):
     status: int
     headers: httpx2.Headers

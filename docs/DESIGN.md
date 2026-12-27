@@ -15,12 +15,29 @@ dradar · radar · my-rag-app · week of 8 Dec 2026 · 3 of 412 new papers
 ranked by <model> (key mode)
 
 1  Late-interaction rerankers at 4x lower latency            2512.01234
-   Why for you: your repo uses a cross-encoder reranker (sentence-transformers); this cuts its cost.
+   Why for you: it is about the cross-encoder reranking step your project relies on. (model's opinion, not checked against the paper)
    Try: distil your reranker into a ColBERT-style model; read §3 and Table 2 first.
    Claims (3 verified) → dradar paper 2512.01234
 
    useful: dradar useful 2512.01234   skip: dradar skip 2512.01234
 ```
+In basic mode, and in key mode until there are checked cards, each pick shows its why-line, the abstract (at most 600 characters) and its links:
+```
+dradar · radar · my-rag-app · week of 8 Dec 2026 · 2 of 412 new papers
+matched locally, not AI-ranked (basic mode)
+
+1  Late-interaction rerankers at 4x lower latency            2512.01234
+   Matches your work on: reranking, dense retrieval
+   <the abstract>
+   https://arxiv.org/abs/2512.01234 · code: https://github.com/x/y
+
+   useful: dradar useful 2512.01234   skip: dradar skip 2512.01234
+```
+- The header's period is `week of <start>` for 7 days, today's date for 1, else `last N days`.
+- A quiet run says `Nothing relevant this week. That's the point.` (7 days) or `Nothing relevant this time. That's the point.` With no papers at all: `No new papers in the last N days.`
+- A why-line a model wrote is always shown as `Why for you: <why> (model's opinion, not checked against the paper)`, in every view. Basic mode never says "Why for you".
+- A trusted name adds `From an author you trust` or `From a venue you trust`. A run repeated on the same day ends with `Same result as earlier today. For a new match: dradar radar --again`.
+- Warnings go to stderr. `--json` prints `{"results": […], "warnings": […]}` and nothing else on stdout.
 - Width-aware, works without colour (`NO_COLOR`), `--json` for scripts.
 - Errors say what happened and what to do next ("arXiv is rate-limiting; retrying in 3 s").
 

@@ -48,7 +48,7 @@ from delta_radar.sources.base import clean_text
 from delta_radar.store import Store
 from delta_radar.taxonomy.loader import load_taxonomy
 
-NEXT = "Next: dradar fetch"
+NEXT = "Next: dradar radar"
 AGENT_NOT_READY = (
     "Agent mode needs the delta-radar MCP server, which this version does not have yet. "
     "Until then, papers are matched on this machine."

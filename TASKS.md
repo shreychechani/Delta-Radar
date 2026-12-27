@@ -47,7 +47,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] 3.1b `match/work.py`: from a profile and the store to candidates — done (reviewer APPROVE, finding fixed; security gate green)
 - [x] 3.2a `match/threshold.py`; saving runs, shown papers and feedback — done (reviewer APPROVE, nits fixed; security gate green)
 - [x] 3.2b `radar.py`: one basic-mode run — built and tested; useful papers are excluded like seeds; done (reviewer APPROVE after two rounds; security gate green).
-- [ ] 3.3a `dradar radar` in the terminal, with the empty state and `--json`
+- [x] 3.3a `dradar radar` in the terminal, with the empty state and `--json` — done (reviewer APPROVE; security gate green). For 3.2c: a model why-line must not skip the opinion label by starting like a local reason.
 - [ ] 3.2c `prompts/rerank.txt`, `match/rerank.py` (stubbed provider; the live test is optional and needs Shrey's OK)
 - [ ] 3.2d Key mode in `dradar radar`
 - [ ] 3.3b Markdown digest, `--all`
