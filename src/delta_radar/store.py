@@ -11,9 +11,9 @@ from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import NamedTuple, Self
+from typing import Literal, NamedTuple, Self
 
-from pydantic import BaseModel
+from pydantic import AwareDatetime, BaseModel, JsonValue
 
 from delta_radar.sources.base import Paper, PaperSignal
 
@@ -145,6 +145,25 @@ class WindowPaper(NamedTuple):
     upvotes: int | None
 
 
+class Run(BaseModel):
+    run_id: str
+    kind: Literal["radar", "search", "ask"]
+    run_mode: Literal["key", "agent", "basic"]
+    profile: str
+    """The ref, p1."""
+    created_at: AwareDatetime
+    params: dict[str, JsonValue]
+    shortlist: list[dict[str, JsonValue]]
+    picks: list[dict[str, JsonValue]]
+
+
+class Shown(NamedTuple):
+    paper_id: str
+    why: str
+    score: float
+    ranked_by: str
+
+
 def default_db_path() -> Path:
     return Path.home() / ".cache/delta/delta.db"
 
@@ -176,6 +195,24 @@ def _window_paper(row: tuple) -> WindowPaper:
         code_url,
         upvotes,
     )
+
+
+def _run(row: tuple) -> Run | None:
+    """None when the row is damaged."""
+    run_id, kind, run_mode, profile, created_at, params, shortlist, picks = row
+    try:
+        return Run(
+            run_id=run_id,
+            kind=kind,
+            run_mode=run_mode,
+            profile=profile,
+            created_at=created_at,
+            params=json.loads(params),
+            shortlist=json.loads(shortlist),
+            picks=json.loads(picks),
+        )
+    except (TypeError, ValueError, RecursionError):
+        return None
 
 
 def _version(db: sqlite3.Connection) -> int:
@@ -397,6 +434,76 @@ class Store:
                 [(model, vector, *text) for text, vector in rows],
             )
 
+    def save_run(self, run: Run, shown: Sequence[Shown]) -> None:
+        """Save a finished run and what it showed, both or neither."""
+        at = _timestamp(run.created_at)
+        with self._transaction():
+            self._db.execute(
+                "INSERT INTO runs (run_id, kind, run_mode, profile, step, created_at,"
+                " params_json, shortlist_json, picks_json)"
+                " VALUES (?, ?, ?, ?, 'done', ?, ?, ?, ?)",
+                (
+                    run.run_id,
+                    run.kind,
+                    run.run_mode,
+                    run.profile,
+                    at,
+                    json.dumps(run.params, ensure_ascii=False),
+                    json.dumps(run.shortlist, ensure_ascii=False),
+                    json.dumps(run.picks, ensure_ascii=False),
+                ),
+            )
+            self._db.executemany(
+                "INSERT INTO shown (paper_id, profile, mode, why, score, shown_at, run_id,"
+                " ranked_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (s.paper_id, run.profile, run.kind, s.why, s.score, at, run.run_id, s.ranked_by)
+                    for s in shown
+                ],
+            )
+
+    def last_run(self, profile: str, before: datetime) -> datetime | None:
+        """When the newest radar run without --days was made, among those before this."""
+        # CASE, because json_extract fails on damaged JSON and AND has no set order.
+        runs = self._radar_runs(
+            "created_at < ? AND CASE WHEN json_valid(params_json)"
+            " THEN json_extract(params_json, '$.days') IS NULL ELSE 0 END",
+            (profile, _timestamp(before)),
+        )
+        return next((run.created_at for run in runs), None)
+
+    def find_run(self, profile: str, since: datetime, fingerprint: str) -> Run | None:
+        """The newest radar run made since then with this fingerprint."""
+        runs = self._radar_runs(
+            "created_at >= ? AND CASE WHEN json_valid(params_json)"
+            " THEN json_extract(params_json, '$.fingerprint') = ? ELSE 0 END",
+            (profile, _timestamp(since), fingerprint),
+        )
+        return next(runs, None)
+
+    def shown_ids(self, profile: str, before: datetime) -> set[str]:
+        """The papers this profile was shown before then."""
+        rows = self._query(
+            "SELECT paper_id FROM shown WHERE profile = ? AND shown_at < ?",
+            (profile, _timestamp(before)),
+        )
+        return {row[0] for row in rows}
+
+    def feedback(self, profile: str) -> dict[str, Literal["useful", "skip"]]:
+        sql = "SELECT paper_id, value FROM feedback WHERE profile = ?"
+        return dict(self._query(sql, (profile,)))
+
+    def set_feedback(
+        self, paper_id: str, profile: str, value: Literal["useful", "skip"], at: datetime
+    ) -> None:
+        """Replaces an earlier value."""
+        with self._transaction():
+            self._db.execute(
+                "INSERT OR REPLACE INTO feedback (paper_id, profile, value, at)"
+                " VALUES (?, ?, ?, ?)",
+                (paper_id, profile, value, _timestamp(at)),
+            )
+
     def close(self) -> None:
         self._db.close()
 
@@ -420,6 +527,18 @@ class Store:
             return self._db.execute(sql, parameters).fetchall()
         except sqlite3.Error as error:
             raise StoreError(f"Can't read the database at {self._path}: {error}") from error
+
+    def _radar_runs(self, condition: str, parameters: tuple[object, ...]) -> Iterator[Run]:
+        """A profile's finished radar runs that can be read back, newest first."""
+        rows = self._query(
+            # As bytes: SQLite's error for text that is not UTF-8 quotes the stored value.
+            "SELECT run_id, kind, run_mode, profile, created_at, CAST(params_json AS BLOB),"  # noqa: S608 (constant)
+            " CAST(shortlist_json AS BLOB), CAST(picks_json AS BLOB)"
+            " FROM runs WHERE profile = ? AND kind = 'radar'"
+            f" AND step = 'done' AND {condition} ORDER BY created_at DESC, rowid DESC",
+            parameters,
+        )
+        return (run for row in rows if (run := _run(row)) is not None)
 
     def _upsert(self, papers: Iterable[Paper], at: datetime) -> SaveCounts:
         """Insert or update inside the caller's transaction. An older version is ignored."""
