@@ -469,3 +469,60 @@ def test_category_and_source_counts(tmp_path):
     assert (
         len(load_config(write(tmp_path, f"categories = {json.dumps(repeated)}")).categories) == 30
     )
+
+
+def test_match_and_radar_defaults():
+    config = Config()
+    assert config.match.model_dump() == {
+        "techniques": 0.45,
+        "work": 0.30,
+        "seeds": 0.25,
+        "trusted_author": 0.10,
+        "trusted_venue": 0.05,
+        "code": 0.02,
+        "votes": 0.04,
+        "recency": 0.02,
+    }
+    assert config.radar.model_dump() == {
+        "cadence": "weekly",
+        "max_picks": 3,
+        "min_score": 2,
+        "basic_min_score": 0.50,
+    }
+
+
+def test_match_and_radar_load(tmp_path):
+    text = '[match]\nseeds = 0\ncode = 0.2\n[radar]\ncadence = "daily"\nmax_picks = 1\n'
+    config = load_config(write(tmp_path, text))
+    assert (config.match.seeds, config.match.code) == (0, 0.2)
+    assert (config.radar.cadence, config.radar.max_picks) == ("daily", 1)
+
+
+@pytest.mark.parametrize(
+    ("table", "line", "field"),
+    [
+        *[
+            ("match", f"{name} = {value}", f"match.{name}")
+            for name in ("techniques", "work", "seeds")
+            for value in ("-0.1", "1.1", "nan", "inf")
+        ],
+        *[
+            ("match", f"{name} = {value}", f"match.{name}")
+            for name in ("trusted_author", "trusted_venue", "code", "votes", "recency")
+            for value in ("-0.1", "0.21", "nan", "inf")
+        ],
+        ("match", "techniques = 0\nwork = 0\nseeds = 0", "match: techniques, work and seeds"),
+        ("match", "speed = 1", "match.speed"),
+        ("radar", 'cadence = "monthly"', "radar.cadence"),
+        ("radar", "max_picks = 0", "radar.max_picks"),
+        ("radar", "max_picks = 4", "radar.max_picks"),
+        ("radar", "min_score = 0", "radar.min_score"),
+        ("radar", "min_score = 3", "radar.min_score"),
+        ("radar", "basic_min_score = -0.1", "radar.basic_min_score"),
+        ("radar", "basic_min_score = 1.1", "radar.basic_min_score"),
+        ("radar", "basic_min_score = nan", "radar.basic_min_score"),
+        ("radar", "speed = 1", "radar.speed"),
+    ],
+)
+def test_bad_match_and_radar_values_name_their_field(tmp_path, table, line, field):
+    assert field in error_for(tmp_path, f"[{table}]\n{line}\n")

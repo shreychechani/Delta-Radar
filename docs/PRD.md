@@ -63,7 +63,7 @@ A profile can be built from any mix of:
 - **Repo:** scanner reads dependency files, imports, configs, model names and README → techniques from `taxonomy/techniques.yaml` (~250, IDF-weighted). Python first, TS/JS by imports.
 - **Notes:** a short description and optional notes files ("this month: speeding up reranking").
 - **Seed papers:** arXiv IDs or a BibTeX file of papers the user already values (strongest signal for researchers without code).
-- **Trusted people and places:** optional authors, labs and venues to boost (users said trust still comes from people).
+- **Trusted people and places:** optional authors (including group authors such as DeepSeek-AI) and venues to boost (users said trust still comes from people).
 Stored in `.delta/profile.yaml` (per project) and editable by hand; edits win, and you can add techniques in your own words. `dradar profile` shows it, with what a model may see. Several profiles allowed (`dradar radar --all`).
 
 ### 5.2 Sources

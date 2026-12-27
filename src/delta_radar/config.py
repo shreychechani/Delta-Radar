@@ -209,6 +209,45 @@ class LLMConfig(BaseModel):
         )
 
 
+_Share = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
+_Boost = Annotated[float, Field(ge=0, le=0.2, allow_inf_nan=False)]
+
+
+class MatchConfig(BaseModel):
+    """[match]: the weights of the local score."""
+
+    model_config = _MODEL
+
+    techniques: _Share = 0.45
+    work: _Share = 0.30
+    seeds: _Share = 0.25
+    trusted_author: _Boost = 0.10
+    trusted_venue: _Boost = 0.05
+    code: _Boost = 0.02
+    votes: _Boost = 0.04
+    recency: _Boost = 0.02
+
+    @model_validator(mode="after")
+    def _something_to_weigh(self) -> "MatchConfig":
+        if not (self.techniques or self.work or self.seeds):
+            raise ValueError("techniques, work and seeds must not all be 0")
+        return self
+
+
+class RadarConfig(BaseModel):
+    """[radar]: how often, how many, and how good a paper must be."""
+
+    model_config = _MODEL
+
+    cadence: Literal["daily", "weekly"] = "weekly"
+    max_picks: int = Field(default=3, ge=1, le=3)
+    """A user can ask for fewer, never more."""
+    min_score: Literal[1, 2] = 2
+    """The model's score."""
+    basic_min_score: _Share = 0.50
+    """The local score."""
+
+
 class Config(BaseModel):
     model_config = _MODEL
 
@@ -221,6 +260,8 @@ class Config(BaseModel):
         "arxiv",
     )
     hf_daily: bool = True
+    match: MatchConfig = MatchConfig()
+    radar: RadarConfig = RadarConfig()
 
     @model_validator(mode="after")
     def _key_mode_needs_llm(self) -> "Config":

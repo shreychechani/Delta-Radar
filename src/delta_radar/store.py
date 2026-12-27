@@ -130,6 +130,21 @@ class PaperText(NamedTuple):
     abstract: str
 
 
+class WindowPaper(NamedTuple):
+    """A stored paper with what the local score reads."""
+
+    paper_id: str
+    title: str
+    abstract: str
+    authors: tuple[str, ...]
+    comment: str
+    journal_ref: str
+    published: datetime
+    first_seen: datetime
+    code_url: str | None
+    upvotes: int | None
+
+
 def default_db_path() -> Path:
     return Path.home() / ".cache/delta/delta.db"
 
