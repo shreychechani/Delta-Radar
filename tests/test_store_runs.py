@@ -20,7 +20,7 @@ def _run(run_id: str = "r1", **changes: Any) -> Run:
         "run_mode": "basic",
         "profile": "p1",
         "created_at": AT,
-        "params": {"fingerprint": "f1", "days": None},
+        "params": {"fingerprint": "f1", "days": None, "complete": True},
         "shortlist": [{"id": PAPER, "base": 0.5, "matched": ["reranking"]}],
         "picks": [{"paper_id": PAPER, "why": "Émile"}],
     }
@@ -117,9 +117,21 @@ def test_last_run_compares_moments_not_clock_faces(store: Store):
 
 def test_last_run_ignores_runs_with_days(store: Store):
     store.save_run(_run("week", created_at=AT - HOUR), [])
-    store.save_run(_run("day", params={"days": 1}), [])
+    store.save_run(_run("day", params={"days": 1, "complete": True}), [])
 
     assert store.last_run("p1", AT + HOUR) == AT - HOUR
+
+
+def test_last_run_is_the_newest_complete_run_else_the_oldest(store: Store):
+    partial = {"days": None, "complete": False}
+    store.save_run(_run("first", created_at=AT - 3 * HOUR, params=partial), [])
+    store.save_run(_run("second", created_at=AT - HOUR, params={"days": None}), [])
+
+    assert store.last_run("p1", AT + HOUR) == AT - 3 * HOUR
+
+    store.save_run(_run("whole", created_at=AT - 2 * HOUR), [])
+
+    assert store.last_run("p1", AT + HOUR) == AT - 2 * HOUR
 
 
 def test_last_run_ignores_unfinished_runs(store: Store):

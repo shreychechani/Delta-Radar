@@ -240,13 +240,15 @@ def shown_ids(self, profile: str, before: datetime) -> set[str]: ...
 def feedback(self, profile: str) -> dict[str, Literal["useful", "skip"]]: ...
 def set_feedback(self, paper_id: str, profile: str, value: Literal["useful", "skip"], at: datetime) -> None: ...
 ```
-- `last_run`: the newest finished radar run where `json_extract(params_json, '$.days') IS NULL`. A run with `--days` doesn't count: `--days 1` would otherwise hide the rest of the week from the next run. `find_run` compares `$.fingerprint` the same way. (https://sqlite.org/json1.html: a missing key gives NULL.)
+- `last_run`: among the finished radar runs where `json_extract(params_json, '$.days') IS NULL`, the newest with `complete` true in `params`, else the oldest (changed in 3.2b: an incomplete run must not move the window past papers it never compared). A run with `--days` doesn't count: `--days 1` would otherwise hide the rest of the week from the next run. `find_run` compares `$.fingerprint` the same way. (https://sqlite.org/json1.html: a missing key gives NULL.)
 - A stored run that can't be read back is treated as not found.
 - `shown.mode` is the run's kind, and `shown_at` is `created_at`. `set_feedback` replaces the earlier value.
 
 **Tests:** properties: at most `max_picks`, all at or above the threshold, order doesn't depend on the input order; strong boosts with a base just under the threshold give nothing; unknown and missing judgements; `save_run` rolls back whole; `last_run` ignores `--days` runs and runs after `before`; a damaged `params_json`; feedback replaced, and separate per profile.
 
 ### 3.2b One radar run, basic mode
+Kept as one change.
+
 Create `src/delta_radar/radar.py`, `tests/test_radar.py`. Change `profile/build.py`, ARCHITECTURE §1 (`radar.py`: one radar run) and §2 (what "new" means).
 
 ```python
@@ -289,17 +291,17 @@ def run(store: Store, config: Config, targets: Sequence[Target], options: Option
 | first run | now − 7 days, also for `daily` | no | 7 |
 | later runs | the last run or now − cadence (7 or 1 days), whichever is earlier; at most 30 days back | published up to 7 days before `start` and first seen after the last run | whole days since `start`, rounded up, + 7 |
 
-"The last run" is `last_run(ref, before=local midnight)`: runs from today don't count, so a rerun looks at the same papers. Late papers matter because our dates are submission dates, and arXiv announces a paper up to three days after it was submitted, later around holidays (https://info.arxiv.org/help/availability.html). Without them a daily run would miss many papers. `RadarResult.days` is the time since `start`, rounded to whole days.
+"The last run" is `last_run(ref, before=local midnight)`, the newest complete run, else the oldest: runs from today don't count, so a rerun looks at the same papers. Late papers matter because our dates are submission dates, and arXiv announces a paper up to three days after it was submitted, later around holidays (https://info.arxiv.org/help/availability.html). Without them a daily run would miss many papers. `RadarResult.days` is the time since `start`, rounded to whole days.
 
 *One run:*
 1. `config.mode` basic or agent, or `--basic`: basic. Key mode raises `RadarError("Key mode is not ready yet. Use --basic.")` until 3.2d.
 2. For each target: `load_profile` (a broken file stops here), then `rescan` if there is no scan or it is older than 7 days. No techniques, notes or seeds at all: `RadarError("This profile is empty. Add a sentence to notes, or a few seed papers, in .delta/profile.yaml.")`.
-3. Make the run's fingerprint: sha256 of `fingerprint(root)`, the feedback, `config.match`, `config.radar`, the categories, `options.days`, `ranked_by` and the package version. If a run since local midnight has the same one and `--again` is not set, return it with `repeated=True`. If that covers every target, nothing is fetched.
+3. Make the run's fingerprint: sha256 of `fingerprint(root)`, the feedback, `config.match`, `config.radar`, the categories, `options.days`, `ranked_by` and the package version. If a run since local midnight has the same one, is complete and `--again` is not set, return it with `repeated=True`. Complete (saved in `params` as `complete`): a fetch was asked for, arXiv answered and the matching model was used. Without this an empty or partial run would be shown all day, without its warning (added in 3.2b). If that covers every target, nothing is fetched.
 4. Bring papers once: `refresh(days=…, seeds=…)` with the largest number of days needed, or with `fetch=False` only `prepare(download=False)`.
    - `SourceError` while the store has papers in the window: go on, with the error text plus `Matched the papers already on this machine.` as a warning. No papers: the error stands.
    - `EmbedError`, or no model with `--no-fetch`: go on without an embedder and warn `The matching model is not on this machine, so only technique names and seed papers were compared.`
-5. `load_view` **after** the fetch, so new seed papers have titles. Then `build_work` and `find_candidates`. Excluded: the seed IDs, `shown_ids` before local midnight, and every `skip`. Papers shown earlier today stay in, so changing the profile gives a list you can compare.
-6. `pick_local`, then `save_run`. `run_id` is `uuid4().hex`. `created_at` is the same `now` that `refresh` got: a paper fetched by that run has `first_seen` equal to it, and `Window.holds` compares with `>`, so it isn't new again next time. `params`: fingerprint, `days` (null unless `--days`), start, considered, `match` and `radar` settings. `shortlist`: the top 20 with ID, base, score, parts and matched terms, for the eval and debugging. `picks`: the full `Pick`s, so step 3 can rebuild the result. A quiet run is saved too.
+5. `load_view` **after** the fetch, so new seed papers have titles. Then `build_work` and `find_candidates`. Excluded: the seed IDs, `shown_ids` before local midnight, every `skip`, and every `useful` paper (added in 3.2b: it acts as a seed, so it would only match itself). Papers shown earlier today stay in, so changing the profile gives a list you can compare.
+6. `pick_local`, then `save_run`. `run_id` is `uuid4().hex`. `created_at` is the same `now` that `refresh` got: a paper fetched by that run has `first_seen` equal to it, and `Window.holds` compares with `>`, so it isn't new again next time. `params`: fingerprint, `days` (null unless `--days`), start, considered, complete, `match` and `radar` settings. `shortlist`: the top 20 with ID, base, score, parts and matched terms, for the eval and debugging. `picks`: the full `Pick`s, so step 3 can rebuild the result. A quiet run is saved too.
 
 **Tests** (with `fake_net`): each row of the window table; a paper announced late is offered once; the second run on a day makes no request and gives the same picks; `--again`, a changed note and a `skip` each give a new run; next week's run leaves out shown papers, seeds and skipped ones; quiet run: no picks and one `runs` row; arXiv down with and without stored papers; `--no-fetch` sends nothing; the saved rows hold `p1` and never the profile's name.
 

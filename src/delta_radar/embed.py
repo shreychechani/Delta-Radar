@@ -63,6 +63,9 @@ _BAD_CHECKSUM = (
 class EmbedError(Exception):
     """Printed in the terminal. It may hold a path: never return it from an MCP tool."""
 
+    warnings: tuple[str, ...] = ()
+    """What a refresh had to say before the model failed."""
+
 
 def model_dir() -> Path:
     return default_db_path().parent / "models" / MODEL_ID.replace("@", "-")

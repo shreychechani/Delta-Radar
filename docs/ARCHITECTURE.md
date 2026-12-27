@@ -14,6 +14,7 @@ delta-radar/
 │   ├─ cli.py             typer app `dradar`: init, doctor, profile, fetch, radar, search, sets, set, history, find, paper, open, ask, useful, skip, cost, skill (prints the agent skill), mcp [--eval], eval (run | label | report)
 │   ├─ init.py            `dradar init`: the questions and the order of work
 │   ├─ ingest.py          one refresh: fetch the days that need it, Hugging Face signals, embed new abstracts (`dradar fetch`; `radar` calls it)
+│   ├─ radar.py           one radar run: the window, one fetch for all profiles, matching, picks, saved run
 │   ├─ config.py          ~/.config/delta/config.toml (pydantic models), private file writes
 │   ├─ store.py           SQLite at ~/.cache/delta/delta.db (schema §5), migrations by version number
 │   ├─ llm.py             the ONLY model client (key mode): providers (anthropic, openai_compatible, groq, ollama, gemini via its OpenAI-compatible endpoint), per-task models, retries, JSON mode, usage log; also the local Ollama probe
@@ -40,6 +41,8 @@ delta-radar/
 
 ## 2. Flows
 **Fetch** (`ingest.refresh`): for each UTC day in the window, newest first, sources.fetch_new(day) → store. A day is asked for again until it was fetched 7 days after it ended with at least one paper, and at most once in 12 hours, so that late announcements are not lost. A fetch time in the future (the clock was set ahead) is not trusted, and that day is asked for again. Then Hugging Face signals, then embed the papers that have no vector.
+
+**What is new in a radar run:** `--days N` looks at the last N days. A first run looks at 7. A later run starts at the last complete run before today (if none is complete, the oldest run; runs with `--days` don't count) or one cadence back, whichever is earlier, at most 30 days; it also takes papers published up to 7 days before that start which first arrived after that last run, because arXiv announces a paper days after it was submitted. Papers shown before today, seed papers and papers you marked useful or skip are left out. A second run on the same day with nothing changed returns the saved result (`--again` makes a new one), but only a complete one: a run without a fetch, without an answer from arXiv or without the matching model is made again.
 
 **Radar:** fetch (above) → match.candidates (overlap·IDF + cosine(profile, abstract) + max cosine(seed papers) + boosts) → top ~20 → match.rerank (LLM, JSON {score 0–2, why}) → threshold, max 3 → cards for picks (full text via `source.full_text`) → history → deliver (terminal, Markdown, HTML, optional email + weekly briefing).
 

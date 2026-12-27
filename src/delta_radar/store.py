@@ -463,14 +463,21 @@ class Store:
             )
 
     def last_run(self, profile: str, before: datetime) -> datetime | None:
-        """When the newest radar run without --days was made, among those before this."""
+        """When the newest complete radar run before this was made, else the oldest run.
+
+        Runs with --days don't count. An incomplete run (no fetch, arXiv down, no model)
+        must not move the window past papers it never compared.
+        """
         # CASE, because json_extract fails on damaged JSON and AND has no set order.
         runs = self._radar_runs(
             "created_at < ? AND CASE WHEN json_valid(params_json)"
             " THEN json_extract(params_json, '$.days') IS NULL ELSE 0 END",
             (profile, _timestamp(before)),
         )
-        return next((run.created_at for run in runs), None)
+        found = list(runs)  # newest first
+        complete = (run for run in found if run.params.get("complete") is True)
+        last = next(complete, found[-1] if found else None)
+        return None if last is None else last.created_at
 
     def find_run(self, profile: str, since: datetime, fingerprint: str) -> Run | None:
         """The newest radar run made since then with this fingerprint."""
