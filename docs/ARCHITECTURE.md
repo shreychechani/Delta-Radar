@@ -30,7 +30,7 @@ delta-radar/
 │   ├─ cards/             sentences.py, generate.py, verify.py   (full text comes from Source.full_text)
 │   ├─ briefing.py        weekly briefing from verified claims only (key mode: your own model; agent mode: submitted by the host through `delta_submit_briefing`)
 │   ├─ redact.py          strips code blocks, paths, identifiers, secret patterns
-│   ├─ deliver/           terminal.py, markdown.py, html.py (+ templates/), email.py (key and basic modes only)
+│   ├─ deliver/           text.py (wording every view shares), terminal.py, markdown.py, html.py (+ templates/), email.py (key and basic modes only)
 │   ├─ mcp_server.py      MCP tools (stdio), official Python SDK: the key-mode set (7) and the agent-mode set (9), registered by mode (§6)
 │   └─ eval/              baselines.py (bm25, semantic scholar), label.py, report.py
 ├─ skill/SKILL.md         the agent skill we ship (instructions only; also shipped as package data and printed by `dradar skill`)

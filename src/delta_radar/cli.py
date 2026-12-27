@@ -19,6 +19,7 @@ from rich.text import Text
 from delta_radar import __version__
 from delta_radar import init as setup
 from delta_radar.config import ConfigError, Mode, load_config
+from delta_radar.deliver.terminal import print_radar
 from delta_radar.embed import EmbedError
 from delta_radar.ingest import FetchReport, refresh
 from delta_radar.ingest import Progress as Step
@@ -26,6 +27,8 @@ from delta_radar.profile.build import ProfileView, load_view, rescan
 from delta_radar.profile.model import ProfileError, find_root, load_profile, registered
 from delta_radar.profile.repo_scan import ScanError, _same
 from delta_radar.profile.seeds import read_seeds
+from delta_radar.radar import Options, RadarError, current_target
+from delta_radar.radar import run as run_radar
 from delta_radar.sources.base import SourceError
 from delta_radar.store import Store, StoreError, UsageRow
 from delta_radar.taxonomy.idf import count_papers
@@ -210,6 +213,61 @@ def fetch(
     typer.echo(report.model_dump_json() if as_json else _result_line(report))
     for warning in report.warnings:
         typer.echo(warning, err=True)
+
+
+@app.command()
+def radar(
+    days: Annotated[
+        int | None,
+        typer.Option(min=1, max=90, help="Look this many days back instead of since last time."),
+    ] = None,
+    basic: Annotated[
+        bool, typer.Option("--basic", help="Match on this machine, with no model.")
+    ] = False,
+    no_fetch: Annotated[
+        bool, typer.Option("--no-fetch", help="Use only the papers already on this machine.")
+    ] = False,
+    again: Annotated[
+        bool, typer.Option("--again", help="Match again instead of showing today's result.")
+    ] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON for scripts.")] = False,
+) -> None:
+    """Show the few new papers that matter to this project."""
+    try:
+        config = load_config()
+        target = current_target(Path.cwd())
+        seeds, skipped = _profile_seeds()
+        options = Options(days=days, basic=basic, fetch=not no_fetch, again=again)
+        with Store() as store, _progress_bars() as step:
+            outcome = run_radar(
+                store,
+                config,
+                [target],
+                options,
+                now=datetime.now(UTC),
+                seeds=seeds,
+                progress=step,
+            )
+    except (ConfigError, StoreError, ProfileError, ScanError, RadarError, SourceError) as error:
+        raise _fail(str(error)) from None
+    except KeyboardInterrupt:
+        raise _fail("Stopped. Run the same command to carry on.", 130) from None
+    # The seeds and the run both read the profile, so both can say the same thing.
+    warnings = tuple(dict.fromkeys((*skipped, *outcome.warnings)))
+    if as_json:
+        report = {
+            "results": [result.model_dump(mode="json") for result in outcome.results],
+            "warnings": warnings,
+        }
+        typer.echo(json.dumps(report))
+    else:
+        console = Console(highlight=False)
+        for result in outcome.results:
+            print_radar(result, console)
+    for warning in warnings:
+        typer.echo(warning, err=True)
+    if config.mode is Mode.AGENT:
+        typer.echo(setup.AGENT_NOT_READY, err=True)
 
 
 @app.command("init")
