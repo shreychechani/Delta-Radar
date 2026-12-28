@@ -8,6 +8,7 @@ it). A RadarError is for the terminal, and so is the LLMError of a model call.
 import hashlib
 import json
 import math
+import os
 import uuid
 from collections.abc import Sequence
 from datetime import datetime, time, timedelta
@@ -20,14 +21,20 @@ from delta_radar import __version__
 from delta_radar.config import Config, Mode, Provider
 from delta_radar.embed import Embedder, EmbedError
 from delta_radar.ingest import Progress, load_embedder, prepare, refresh
-from delta_radar.llm import LLM
+from delta_radar.llm import LLM, LLMError
 from delta_radar.match.candidates import Candidate
 from delta_radar.match.rerank import rerank
 from delta_radar.match.threshold import Choice, Judged, pick_judged, pick_local
 from delta_radar.match.work import Found, Window, build_work, find_candidates
 from delta_radar.profile.build import ProfileView, facts, fingerprint, load_view, rescan
-from delta_radar.profile.model import find_root, load_profile, load_scan, registered
-from delta_radar.profile.repo_scan import _same
+from delta_radar.profile.model import (
+    ProfileError,
+    find_root,
+    load_profile,
+    load_scan,
+    registered,
+)
+from delta_radar.profile.repo_scan import ScanError, _same
 from delta_radar.sources.base import SourceError
 from delta_radar.store import Run, Shown, Store
 from delta_radar.taxonomy.loader import Taxonomy, load_taxonomy
@@ -107,6 +114,8 @@ class RadarResult(BaseModel):
 class Outcome(NamedTuple):
     results: tuple[RadarResult, ...]
     warnings: tuple[str, ...]
+    stopped: str | None = None
+    """The model error that ended a run of several profiles. The results are those finished."""
 
 
 class _Key(NamedTuple):
@@ -140,6 +149,28 @@ def current_target(start: Path) -> Target:
             return Target(ref, root)
     # A cloned repo can bring a profile: only the ones set up here are used.
     raise RadarError("This project is not set up on this machine. Run dradar init.")
+
+
+def _skipped(ref: str, problem: object) -> str:
+    said = str(problem)
+    return f"Skipped profile {ref}: {said if said.endswith('.') else said + '.'}"
+
+
+def all_targets() -> tuple[list[Target], tuple[str, ...]]:
+    """Every profile set up on this machine that can be read, and why others can't."""
+    targets: list[Target] = []
+    warnings: list[str] = []
+    for ref, folder in registered():
+        if not os.path.isdir(folder):
+            warnings.append(_skipped(ref, "its folder is gone"))
+            continue
+        try:
+            load_profile(folder)
+        except ProfileError as error:
+            warnings.append(_skipped(ref, error))
+            continue
+        targets.append(Target(ref, folder))
+    return targets, tuple(warnings)
 
 
 def make_window(
@@ -393,14 +424,22 @@ def run(
             f"key:{config.llm.model_for('rerank')}",
         )
     midnight = _local_midnight(now)
+    several = len(targets) > 1  # then one profile's problem doesn't end the others' runs
+    skipped: list[str] = []
     results: dict[str, RadarResult] = {}
     pending: list[_Pending] = []
     for target in targets:
-        _prepare_profile(target.root, now)
-        view, _ = load_view(target.root, load_taxonomy(), store)
-        if not (view.techniques or view.notes or view.seeds):
-            raise RadarError(_EMPTY)
-        mark = _fingerprint(store, config, target, options, _ranked_by(key))
+        try:
+            _prepare_profile(target.root, now)
+            view, _ = load_view(target.root, load_taxonomy(), store)
+            if not (view.techniques or view.notes or view.seeds):
+                raise RadarError(_EMPTY)
+            mark = _fingerprint(store, config, target, options, _ranked_by(key))
+        except (ProfileError, ScanError, RadarError) as error:
+            if not several:
+                raise
+            skipped.append(_skipped(target.ref, error))
+            continue
         if not options.again and (saved := store.find_run(target.ref, midnight, mark)):
             result = _saved_result(saved, target.ref, view.name, _ranked_by(key))
             if result is not None:
@@ -410,15 +449,36 @@ def run(
         last = store.last_run(target.ref, before=midnight)
         window, days = make_window(config.radar.cadence, options.days, last, now)
         pending.append(_Pending(target, window, days, mark))
+    if skipped and not (results or pending):
+        raise RadarError("\n".join(skipped))
 
-    warnings: tuple[str, ...] = ()
+    warnings = tuple(skipped)
+    stopped: str | None = None
     if pending:
-        embedder, complete, warnings = _bring_papers(
+        embedder, complete, brought = _bring_papers(
             store, config, pending, options, now=now, seeds=seeds, progress=progress
         )
-        for item in pending:
-            results[item.target.ref], more = _match(
-                store, config, item, embedder, options, now, key=key, complete=complete
-            )
+        warnings += brought
+        for number, item in enumerate(pending):
+            try:
+                results[item.target.ref], more = _match(
+                    store, config, item, embedder, options, now, key=key, complete=complete
+                )
+            except LLMError as error:
+                if not several:
+                    raise
+                stopped = str(error)
+                left = ", ".join(later.target.ref for later in pending[number:])
+                warnings += (f"Not run: {left}.",)
+                break
+            except (ProfileError, ScanError, RadarError) as error:
+                if not several:
+                    raise
+                skipped.append(_skipped(item.target.ref, error))
+                warnings += (skipped[-1],)
+                continue
             warnings += more
-    return Outcome(tuple(results[target.ref] for target in targets), warnings)
+    if skipped and not results and stopped is None:
+        raise RadarError("\n".join(skipped))
+    finished = tuple(results[target.ref] for target in targets if target.ref in results)
+    return Outcome(finished, warnings, stopped)

@@ -1,6 +1,7 @@
 """radar.py: one radar run in basic mode."""
 
 import json
+import shutil
 import time
 from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime, timedelta
@@ -23,6 +24,7 @@ from delta_radar.radar import (
     Outcome,
     RadarError,
     Target,
+    all_targets,
     current_target,
     make_window,
     run,
@@ -774,3 +776,117 @@ def test_a_key_mode_run_is_replayed_without_a_call(
     assert basic.results[0].ranked_by == "basic"
     assert again.results[0] == first.results[0].model_copy(update={"repeated": True})
     assert len(calls) == 1
+
+
+# --- all profiles ---
+
+
+def test_all_targets_skips_a_gone_and_a_broken_profile(tmp_path: Path):
+    good = _project(tmp_path, "good")
+    gone = _project(tmp_path, "gone")
+    broken = _project(tmp_path, "broken")
+    shutil.rmtree(gone.root)
+    (broken.root / ".delta/profile.yaml").write_text("nonsense: 1\n", encoding="utf-8")
+
+    targets, warnings = all_targets()
+
+    assert [target.ref for target in targets] == [good.ref]
+    assert warnings[0] == f"Skipped profile {gone.ref}: its folder is gone."
+    assert warnings[1].startswith(f"Skipped profile {broken.ref}: .delta/profile.yaml: ")
+
+
+def test_each_profile_has_its_own_exclusions(store: Store, tmp_path: Path, net: FakeNet):
+    first = _project(tmp_path, "first")
+    second = _project(tmp_path, "second")
+    skipped = _day(NOW, 1)
+    _add(store, skipped)
+    store.set_feedback(skipped, first.ref, "skip", NOW)
+
+    outcome = run(store, CONFIG, [first, second], Options(), now=NOW)
+
+    one, two = outcome.results
+    assert skipped not in [pick.paper_id for pick in one.picks]
+    assert skipped in [pick.paper_id for pick in two.picks]
+    assert len(net.asked()) == len(set(net.asked()))  # one fetch for both
+
+
+def test_an_empty_profile_among_several_is_a_warning(store: Store, tmp_path: Path, net: FakeNet):
+    empty = _project(tmp_path, "empty", notes="")
+    full = _project(tmp_path, "full")
+
+    outcome = run(store, CONFIG, [empty, full], Options(), now=NOW)
+
+    assert [result.ref for result in outcome.results] == [full.ref]
+    assert any(w.startswith(f"Skipped profile {empty.ref}: ") for w in outcome.warnings)
+    assert outcome.stopped is None
+
+
+def test_no_profile_that_can_run_is_an_error(store: Store, tmp_path: Path, net: FakeNet):
+    targets = [_project(tmp_path, "a", notes=""), _project(tmp_path, "b", notes="")]
+
+    with pytest.raises(RadarError) as raised:
+        run(store, CONFIG, targets, Options(), now=NOW)
+
+    assert targets[0].ref in str(raised.value)
+    assert targets[1].ref in str(raised.value)
+    assert net.requests == []
+
+
+def test_a_model_error_keeps_what_is_finished(
+    store: Store, tmp_path: Path, net: FakeNet, monkeypatch: pytest.MonkeyPatch
+):
+    targets = [_project(tmp_path, name) for name in ("a", "b", "c")]
+    install_model(monkeypatch)
+    ranked = radar.rerank
+    calls: list[int] = []
+
+    def rank_once(*args: Any, **kwargs: Any):
+        calls.append(1)
+        if len(calls) > 1:
+            raise LLMError("The model broke.")
+        return ranked(*args, **kwargs)
+
+    monkeypatch.setattr(radar, "rerank", rank_once)
+
+    outcome = run(store, KEY, targets, Options(), now=NOW)
+
+    assert [result.ref for result in outcome.results] == [targets[0].ref]
+    assert outcome.stopped == "The model broke."
+    assert f"Not run: {targets[1].ref}, {targets[2].ref}." in outcome.warnings
+    assert len(calls) == 2
+    assert len(_rows(store, "runs")) == 1
+
+
+def _fail_match_of(monkeypatch: pytest.MonkeyPatch, *refs: str) -> None:
+    real = radar._candidates
+
+    def candidates(*args: Any, **kwargs: Any):
+        if args[2] in refs:
+            raise RadarError("It broke.")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(radar, "_candidates", candidates)
+
+
+def test_one_profile_failing_to_match_does_not_end_the_others(
+    store: Store, tmp_path: Path, net: FakeNet, monkeypatch: pytest.MonkeyPatch
+):
+    targets = [_project(tmp_path, name) for name in ("a", "b", "c")]
+    _fail_match_of(monkeypatch, targets[1].ref)
+
+    outcome = run(store, CONFIG, targets, Options(), now=NOW)
+
+    assert [result.ref for result in outcome.results] == [targets[0].ref, targets[2].ref]
+    assert f"Skipped profile {targets[1].ref}: It broke." in outcome.warnings
+
+
+def test_no_profile_that_can_be_matched_is_an_error(
+    store: Store, tmp_path: Path, net: FakeNet, monkeypatch: pytest.MonkeyPatch
+):
+    targets = [_project(tmp_path, name) for name in ("a", "b")]
+    _fail_match_of(monkeypatch, *(target.ref for target in targets))
+
+    with pytest.raises(RadarError) as raised:
+        run(store, CONFIG, targets, Options(), now=NOW)
+
+    assert str(raised.value) == "\n".join(f"Skipped profile {t.ref}: It broke." for t in targets)

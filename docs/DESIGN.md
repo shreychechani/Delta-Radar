@@ -38,6 +38,8 @@ matched locally, not AI-ranked (basic mode)
 - A why-line a model wrote is always shown as `Why for you: <why> (model's opinion, not checked against the paper)`, in every view. Basic mode never says "Why for you".
 - A trusted name adds `From an author you trust` or `From a venue you trust`. A run repeated on the same day ends with `Same result as earlier today. For a new match: dradar radar --again`.
 - Warnings go to stderr. `--json` prints `{"results": […], "warnings": […]}` and nothing else on stdout.
+- A new run with at least one pick is also saved as Markdown in `.delta/digests/radar-<date>.md` (local date; a later run that day replaces it), and the screen ends with `Saved in .delta/digests/radar-<date>.md`. The digest has the same content with the whole abstract. All profile, paper and model text in it is escaped; the only links delta-radar writes are the arXiv page and the stored code link. A viewer may still link a bare email address in the text, because escaping `@` cannot stop GFM autolinks.
+- `--all` runs every project set up on this machine, a blank line between. A project that is gone, broken or empty is a warning; exit 1 only if none could run. A model error stops the rest, after what is finished is printed.
 - Width-aware, works without colour (`NO_COLOR`), `--json` for scripts.
 - Errors say what happened and what to do next ("arXiv is rate-limiting; retrying in 3 s").
 

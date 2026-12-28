@@ -1,6 +1,8 @@
 """`dradar radar`: the wording, the screen, --json and the exit codes."""
 
 import json
+import re
+import shutil
 import time
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -21,9 +23,10 @@ from delta_radar import cli, init
 from delta_radar import radar as radar_module
 from delta_radar.deliver import text
 from delta_radar.deliver.terminal import print_radar
+from delta_radar.llm import LLMError
 from delta_radar.match.candidates import Candidate, Parts, reason
 from delta_radar.profile.model import Profile, create_profile, register
-from delta_radar.radar import Pick, RadarResult
+from delta_radar.radar import Pick, RadarError, RadarResult
 from delta_radar.sources.base import SourceError, shorten
 
 runner = CliRunner()
@@ -534,3 +537,167 @@ def test_how_a_stopped_run_ends(
     assert result.exit_code == code
     assert message in result.stderr
     assert result.stdout == ""
+
+
+# --- the digest ---
+
+
+def _digests(folder: Path) -> list[Path]:
+    return sorted((folder / ".delta/digests").glob("*"))
+
+
+def test_a_run_saves_a_digest(project: Path, net: FakeNet) -> None:
+    result = radar()
+
+    [digest] = _digests(project)
+    assert re.fullmatch(r"radar-\d{4}-\d\d-\d\d\.md", digest.name)
+    assert result.stdout.rstrip().endswith(f"Saved in .delta/digests/{digest.name}")
+    assert digest.read_text(encoding="utf-8").startswith("# dradar · radar · my-rag-app · ")
+
+
+def test_json_saves_a_digest_and_stays_json(project: Path, net: FakeNet) -> None:
+    result = radar("--json")
+
+    assert json.loads(result.stdout)["results"]
+    assert len(_digests(project)) == 1
+
+
+def test_a_repeated_run_writes_no_file(project: Path, net: FakeNet) -> None:
+    radar()
+    [digest] = _digests(project)
+    digest.unlink()
+
+    result = radar()
+
+    assert _digests(project) == []
+    assert "Saved in" not in result.stdout
+
+
+def test_a_quiet_run_writes_no_file(project: Path, net: FakeNet) -> None:
+    result = radar("--no-fetch")
+
+    assert _digests(project) == []
+    assert "Saved in" not in result.stdout
+
+
+def test_a_digest_that_cannot_be_written_is_a_warning(project: Path, net: FakeNet) -> None:
+    (project / ".delta/digests").write_text("", encoding="utf-8")
+
+    result = radar("--json")
+
+    assert result.exit_code == 0, result.output
+    [warning] = json.loads(result.stdout)["warnings"]
+    assert warning.startswith("The digest was not saved: ")
+    assert warning in result.stderr
+
+
+# --- --all ---
+
+
+def _another(tmp_path: Path, folder: str, notes: str = "Things that I care about.") -> Path:
+    root = tmp_path / folder
+    root.mkdir()
+    create_profile(root, Profile(name=folder, notes=notes))
+    register(root)
+    return root
+
+
+def test_all_with_a_gone_folder(
+    tmp_path: Path, project: Path, net: FakeNet, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    second = _another(tmp_path, "second")
+    gone = _another(tmp_path, "gone")
+    shutil.rmtree(gone)
+    monkeypatch.chdir(tmp_path)  # --all needs no project folder
+
+    result = radar("--all")
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.count("dradar · radar · ") == 2
+    assert "\n\ndradar · radar · second · " in result.stdout
+    assert result.stderr.splitlines() == ["Skipped profile p3: its folder is gone."]
+    assert len(_digests(project)) == len(_digests(second)) == 1
+
+
+def test_all_when_no_profile_can_run(tmp_path: Path, project: Path, net: FakeNet) -> None:
+    shutil.rmtree(project / ".delta")
+    other = _another(tmp_path, "empty", notes="")
+
+    result = radar("--all")
+
+    assert result.exit_code == 1
+    assert "Skipped profile p1: " in result.stderr
+    assert "This profile is empty." in result.stderr
+    assert result.stdout == ""
+    assert _digests(other) == []
+
+
+def test_all_without_any_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    result = radar("--all")
+
+    assert result.exit_code == 1
+    assert "Run dradar init in your project folder." in result.stderr
+
+
+ALL_HINT = "To match on this machine instead: dradar radar --all --basic"
+
+
+def test_all_stops_at_a_model_error(
+    tmp_path: Path, project: Path, net: FakeNet, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _another(tmp_path, "second")
+    _key_mode(tmp_path)
+    install_model(monkeypatch)
+    ranked = radar_module.rerank
+    calls: list[int] = []
+
+    def rank_once(*args: Any, **kwargs: Any) -> Any:
+        calls.append(1)
+        if len(calls) > 1:
+            raise LLMError("The model broke.")
+        return ranked(*args, **kwargs)
+
+    monkeypatch.setattr(radar_module, "rerank", rank_once)
+
+    result = radar("--all")
+
+    assert result.exit_code == 1
+    assert result.stdout.count("dradar · radar · ") == 1
+    assert result.stderr.splitlines() == ["Not run: p2.", "The model broke.", ALL_HINT]
+    assert len(_digests(project)) == 1
+
+
+def test_all_with_a_refused_key(
+    tmp_path: Path, project: Path, net: FakeNet, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _another(tmp_path, "second")
+    _key_mode(tmp_path)
+
+    result = radar("--all")  # no key: the error comes before any run
+
+    assert result.exit_code == 1
+    assert result.stderr.splitlines()[-1] == ALL_HINT
+
+
+def test_all_prints_the_others_when_one_cannot_be_matched(
+    tmp_path: Path, project: Path, net: FakeNet, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    second = _another(tmp_path, "second")
+    real = radar_module._candidates
+
+    def candidates(*args: Any, **kwargs: Any) -> Any:
+        if args[2] == "p2":
+            raise RadarError("It broke.")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(radar_module, "_candidates", candidates)
+
+    result = radar("--all")
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.count("dradar · radar · ") == 1
+    assert result.stderr.splitlines() == ["Skipped profile p2: It broke."]
+    assert len(_digests(project)) == 1
+    assert _digests(second) == []

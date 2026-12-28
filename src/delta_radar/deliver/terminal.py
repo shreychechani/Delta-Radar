@@ -9,14 +9,20 @@ from rich.padding import Padding
 from rich.table import Table
 from rich.text import Text
 
-from delta_radar.deliver.text import empty_line, heading, paper_url, ranked_label, why_line
+from delta_radar.deliver.text import (
+    empty_line,
+    heading,
+    paper_url,
+    ranked_label,
+    trusted_lines,
+    why_line,
+)
 from delta_radar.radar import Pick, RadarResult
 from delta_radar.sources.base import shorten
 
 _ABSTRACT = 600
 _INDENT = (0, 0, 0, 3)
 _REPEATED = "Same result as earlier today. For a new match: dradar radar --again"
-_TRUSTED = {"author": "From an author you trust", "venue": "From a venue you trust"}
 
 
 def _print_pick(result: RadarResult, number: int, pick: Pick, console: Console) -> None:
@@ -28,7 +34,7 @@ def _print_pick(result: RadarResult, number: int, pick: Pick, console: Console) 
     console.print(title)
 
     lines = [why_line(result, pick)]
-    lines += [line for name, line in _TRUSTED.items() if name in pick.trusted]
+    lines += trusted_lines(pick)
     lines.append(shorten(pick.abstract, _ABSTRACT))
     links = [url] if (url := paper_url(pick.paper_id)) else []
     if pick.code_url:
