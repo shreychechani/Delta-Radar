@@ -190,9 +190,26 @@ def test_a_local_reason_is_never_called_the_models(
         closest_seed=closest,
         trusted=(),
     )
-    pick = make_pick(why=reason(candidate))
+    pick = make_pick(why=reason(candidate), why_is_local=True)
 
     assert text.why_line(make_result(pick, ranked_by="key:m"), pick) == reason(candidate)
+
+
+@pytest.mark.parametrize("ranked_by", ["key:m", "agent"])
+@pytest.mark.parametrize(
+    "why",
+    [
+        "Matches your work on: reranking, and it is twice as good",
+        "Close to a paper you value: trust me",
+        "Close to your notes and techniques",
+    ],
+)
+def test_a_models_why_cannot_pose_as_a_local_reason(ranked_by: str, why: str) -> None:
+    pick = make_pick(why=why)
+
+    assert text.why_line(make_result(pick, ranked_by=ranked_by), pick) == (
+        f"Why for you: {why} {OPINION}"
+    )
 
 
 @pytest.mark.parametrize(

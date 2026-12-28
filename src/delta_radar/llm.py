@@ -11,7 +11,7 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from types import ModuleType
-from typing import Literal, NamedTuple, TypeVar
+from typing import Any, Literal, NamedTuple, TypeVar
 from urllib.parse import urlsplit
 
 import httpx2
@@ -195,6 +195,30 @@ def _anthropic_sender(
     return anthropic, send
 
 
+def _inline(schema: dict[str, Any]) -> dict[str, Any]:
+    """The schema with nested definitions written in place of each $ref.
+
+    Gemini's list of supported keywords names neither $ref nor $defs.
+    """
+    definitions = schema.get("$defs", {})
+
+    def walk(node: Any, inside: frozenset[str]) -> Any:
+        if isinstance(node, list):
+            return [walk(item, inside) for item in node]
+        if not isinstance(node, dict):
+            return node
+        ref = node.get("$ref")
+        if isinstance(ref, str):
+            name = ref.removeprefix("#/$defs/")
+            if name in inside:
+                raise ValueError("a recursive schema can't be written out")
+            beside = {key: value for key, value in node.items() if key != "$ref"}
+            return walk({**definitions[name], **beside}, inside | {name})
+        return {key: walk(value, inside) for key, value in node.items() if key != "$defs"}
+
+    return walk(schema, frozenset())
+
+
 def _openai_sender(
     config: LLMConfig, key: str, http_client: httpx2.Client | None, retries: int
 ) -> tuple[ModuleType, _Send]:
@@ -213,7 +237,7 @@ def _openai_sender(
         )
 
     def send(model: str, system: str, user: str, schema: type[BaseModel]) -> _Reply:
-        json_schema = schema.model_json_schema()
+        json_schema = _inline(schema.model_json_schema())
         if config.json_mode == "json_object":
             system = (
                 f"{system}\n\nAnswer with one JSON object that matches this JSON Schema:\n"
