@@ -3,7 +3,7 @@
 import json
 import os
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -19,16 +19,30 @@ from rich.text import Text
 from delta_radar import __version__
 from delta_radar import init as setup
 from delta_radar.config import ConfigError, Mode, load_config
+from delta_radar.deliver.markdown import render_radar
 from delta_radar.deliver.terminal import print_radar
 from delta_radar.embed import EmbedError
 from delta_radar.ingest import FetchReport, refresh
 from delta_radar.ingest import Progress as Step
 from delta_radar.llm import LLMError
 from delta_radar.profile.build import ProfileView, load_view, rescan
-from delta_radar.profile.model import ProfileError, find_root, load_profile, registered
+from delta_radar.profile.model import (
+    ProfileError,
+    find_root,
+    load_profile,
+    registered,
+    save_digest,
+)
 from delta_radar.profile.repo_scan import ScanError, _same
 from delta_radar.profile.seeds import read_seeds
-from delta_radar.radar import Options, RadarError, current_target
+from delta_radar.radar import (
+    Options,
+    RadarError,
+    RadarResult,
+    Target,
+    all_targets,
+    current_target,
+)
 from delta_radar.radar import run as run_radar
 from delta_radar.sources.base import SourceError
 from delta_radar.store import Store, StoreError, UsageRow
@@ -165,6 +179,12 @@ def _fail(message: str, code: int = 1) -> typer.Exit:
     return typer.Exit(code)
 
 
+def _model_failed(message: str, every: bool) -> typer.Exit:
+    # No fallback: local picks under a key-mode setup would look like the model's choice.
+    command = "dradar radar --all --basic" if every else "dradar radar --basic"
+    return _fail(f"{message}\nTo match on this machine instead: {command}")
+
+
 def _profile_seeds() -> tuple[tuple[str, ...], tuple[str, ...]]:
     """The seed IDs of every registered profile, and what could not be read."""
     ids: dict[str, None] = {}
@@ -216,6 +236,34 @@ def fetch(
         typer.echo(warning, err=True)
 
 
+def _say(warnings: Sequence[str]) -> None:
+    for warning in warnings:
+        typer.echo(warning, err=True)
+
+
+def _save_digests(
+    results: Sequence[RadarResult], targets: Sequence[Target]
+) -> tuple[dict[str, str], list[str]]:
+    """A digest in the project of each new run with picks: ref -> file, and what failed."""
+    roots = {target.ref: target.root for target in targets}
+    saved: dict[str, str] = {}
+    warnings: list[str] = []
+    for result in results:
+        if result.repeated or not result.picks:
+            continue
+        name = f"radar-{result.made_at.astimezone():%Y-%m-%d}.md"
+        try:
+            save_digest(roots[result.ref], name, render_radar(result))
+        except ProfileError as error:
+            warnings.append(f"The digest was not saved: {error}")
+        else:
+            saved[result.ref] = f".delta/digests/{name}"
+    return saved, warnings
+
+
+_NO_TARGET = "No profile could run. Run dradar init in your project folder."
+
+
 @app.command()
 def radar(
     days: Annotated[
@@ -231,45 +279,64 @@ def radar(
     again: Annotated[
         bool, typer.Option("--again", help="Match again instead of showing today's result.")
     ] = False,
+    every: Annotated[
+        bool, typer.Option("--all", help="Run every project set up on this machine.")
+    ] = False,
     as_json: Annotated[bool, typer.Option("--json", help="Print JSON for scripts.")] = False,
 ) -> None:
     """Show the few new papers that matter to this project."""
+    gone: tuple[str, ...] = ()
     try:
         config = load_config()
-        target = current_target(Path.cwd())
+        if every:
+            targets, gone = all_targets()
+            if not targets:
+                _say(gone)
+                raise _fail(_NO_TARGET)
+        else:
+            targets = [current_target(Path.cwd())]
         seeds, skipped = _profile_seeds()
         options = Options(days=days, basic=basic, fetch=not no_fetch, again=again)
         with Store() as store, _progress_bars() as step:
             outcome = run_radar(
                 store,
                 config,
-                [target],
+                targets,
                 options,
                 now=datetime.now(UTC),
                 seeds=seeds,
                 progress=step,
             )
     except (ConfigError, StoreError, ProfileError, ScanError, RadarError, SourceError) as error:
+        _say(gone)
         raise _fail(str(error)) from None
     except LLMError as error:
-        # No fallback: local picks under a key-mode setup would look like the model's choice.
-        raise _fail(f"{error}\nTo match on this machine instead: dradar radar --basic") from None
+        _say(gone)
+        raise _model_failed(str(error), every) from None
     except KeyboardInterrupt:
         raise _fail("Stopped. Run the same command to carry on.", 130) from None
+    saved, unsaved = _save_digests(outcome.results, targets)
     # The seeds and the run both read the profile, so both can say the same thing.
-    warnings = tuple(dict.fromkeys((*skipped, *outcome.warnings)))
+    warnings = tuple(dict.fromkeys((*gone, *skipped, *outcome.warnings, *unsaved)))
     if as_json:
-        report = {
-            "results": [result.model_dump(mode="json") for result in outcome.results],
-            "warnings": warnings,
-        }
-        typer.echo(json.dumps(report))
+        if outcome.results or outcome.stopped is None:
+            report = {
+                "results": [result.model_dump(mode="json") for result in outcome.results],
+                "warnings": warnings,
+            }
+            typer.echo(json.dumps(report))
     else:
         console = Console(highlight=False)
-        for result in outcome.results:
+        for number, result in enumerate(outcome.results):
+            if number:
+                console.print()
             print_radar(result, console)
-    for warning in warnings:
-        typer.echo(warning, err=True)
+            if result.ref in saved:
+                console.print()
+                console.print(Text(f"Saved in {saved[result.ref]}"))
+    _say(warnings)
+    if outcome.stopped is not None:
+        raise _model_failed(outcome.stopped, every)
     if config.mode is Mode.AGENT:
         typer.echo(setup.AGENT_NOT_READY, err=True)
 

@@ -552,6 +552,7 @@ Cards, claims and full text (Phase 4) · search sets, HTML, `dradar open`, email
 **Notes for later phases**
 - 3.3b, 3.4b: `shown.why` has no flag. A view that reads it in key or agent mode takes `why_is_local` from the run's picks, or labels the line.
 - 5.x email: a bare domain in a why-line (`example.com`) passes `clean_why`, and mail clients turn it into a link. The email view has to defuse it.
+- 5.x email: a bare email address in a title, abstract or why-line is linked by mail clients, and escaping `@` cannot stop GFM autolinks either (the Markdown digest has the same limit). The email view has to defuse it.
 - 4.3: cards belong to `shown` picks; `Pick` gets the card, and the abstract becomes the fallback.
 - 5.x: search can reuse `score_papers`, `rerank` and `pick_judged` (with its own maximum), and `save_run` with `kind="search"`.
 - 6.1: `delta_submit_ranking` uses `RankedItem`, `clean_why` and `pick_judged`. MCP limits reject instead of cutting, so `clean_why` needs a strict variant. `delta_history` returns refs and must leave out `name`.

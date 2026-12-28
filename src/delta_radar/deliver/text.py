@@ -7,6 +7,7 @@ from delta_radar.sources.arxiv import seed_id
 
 _BASIC = "matched locally, not AI-ranked (basic mode)"
 _AGENT = "ranked by your AI app (agent mode)"
+_TRUSTED = {"author": "From an author you trust", "venue": "From a venue you trust"}
 
 
 def ranked_label(ranked_by: str) -> str:
@@ -52,6 +53,10 @@ def why_line(result: RadarResult, pick: Pick) -> str:
     if result.ranked_by == "basic" or pick.why_is_local:
         return pick.why
     return f"Why for you: {pick.why} (model's opinion, not checked against the paper)"
+
+
+def trusted_lines(pick: Pick) -> list[str]:
+    return [line for name, line in _TRUSTED.items() if name in pick.trusted]
 
 
 def paper_url(paper_id: str) -> str | None:

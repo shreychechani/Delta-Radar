@@ -50,7 +50,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] 3.3a `dradar radar` in the terminal, with the empty state and `--json` — done (reviewer APPROVE; security gate green). For 3.2c: a model why-line must not skip the opinion label by starting like a local reason.
 - [x] 3.2c `prompts/rerank.txt`, `match/rerank.py` — built against a stubbed provider; `why_is_local` flag closes the 3.3a note; done (reviewer APPROVE, finding fixed; security gate green) (the live test is optional and needs Shrey's OK)
 - [x] 3.2d Key mode in `dradar radar` — built against a stubbed provider; no silent fallback to basic; done (reviewer APPROVE, finding fixed; security gate green)
-- [ ] 3.3b Markdown digest, `--all`
+- [x] 3.3b Markdown digest, `--all` — done (reviewer findings fixed; security gate green)
 - [ ] 3.4a Full-text search over history (FTS5, migration 4)
 - [ ] 3.4b `dradar history`, `find`, `useful`, `skip`
 - [ ] 3.5 No-leak and audit-hook tests over whole radar runs

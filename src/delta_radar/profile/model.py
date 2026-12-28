@@ -316,6 +316,20 @@ def _delta_folder(root: Path, *, exact: bool = False) -> Path:
     raise ProfileError(f"{folder} {problem}")
 
 
+def save_digest(root: Path, name: str, text: str) -> Path:
+    """Write a digest into .delta/digests/, replacing one of the same name."""
+    folder = _delta_folder(root) / "digests"
+    _refuse_links(folder)
+    try:
+        folder.mkdir(exist_ok=True)
+    except OSError as error:
+        problem = f"can't be made ({error.strerror})"
+    else:
+        _write(folder / name, text)
+        return folder / name
+    raise ProfileError(f"{folder} {problem}")
+
+
 def _quoted(value: object) -> str:
     """A value as YAML. JSON is YAML, apart from the characters YAML refuses unescaped."""
     return "".join(
