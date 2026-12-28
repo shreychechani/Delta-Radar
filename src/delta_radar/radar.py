@@ -78,6 +78,7 @@ class Pick(BaseModel):
     published: datetime
     code_url: str | None
     why: str
+    why_is_local: bool = False  # set only for our own reason lines; else labelled as a model's
     matched: tuple[str, ...]
     score: float
     trusted: tuple[str, ...]
@@ -247,6 +248,7 @@ def _pick(choice: Choice) -> Pick:
         published=paper.published,
         code_url=paper.code_url,
         why=choice.why,
+        why_is_local=choice.why_is_local,
         matched=paper.matched,
         score=choice.score,
         trusted=paper.trusted,

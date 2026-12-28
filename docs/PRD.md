@@ -73,9 +73,9 @@ Stored in `.delta/profile.yaml` (per project) and editable by hand; edits win, a
 
 ### 5.3 Radar mode (`dradar radar`)
 1. Candidate filter (no LLM): technique overlap (IDF) + embedding similarity between profile and title+abstract (local `bge-small-en-v1.5`) + seed-paper similarity + small boosts (code link, trusted author/venue, recency). Weights in config.
-2. LLM rerank of top ~20: sees only profile terms, the user's own notes/focus, seed paper titles, and abstracts. Scores 0–2 and writes one "why this matters to your work" line.
+2. LLM rerank of top ~20: sees only profile terms, the user's own notes/focus, seed paper titles, and abstracts. Scores 0–2 and writes one line on which part of your work it touches; the model's opinion, not a checked claim.
 3. Threshold; **max 3** per profile per run; quiet runs say "nothing relevant this week" for a 7-day window and "this time" otherwise.
-4. Cadence: `daily` or `weekly` (default **weekly, Monday**), set in config; `--days N` to override.
+4. Cadence: `daily` or `weekly` (default **weekly**), set in config (a weekday comes with scheduled runs); `--days N` to override.
 5. By run mode: in key mode step 2 is the user's model. In agent mode `delta_radar_start` does step 1 (no model) and the host app's model does step 2; delta-radar applies the threshold and the max of 3 itself. In basic mode there is no step 2: the local score ranks, the header says "matched locally, not AI-ranked (basic mode)", and quiet runs say the same as in the other modes.
 
 ### 5.4 Search mode (`dradar search "<idea>"`)

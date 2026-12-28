@@ -7,12 +7,6 @@ from delta_radar.sources.arxiv import seed_id
 
 _BASIC = "matched locally, not AI-ranked (basic mode)"
 _AGENT = "ranked by your AI app (agent mode)"
-# How the lines of match.candidates.reason start: local facts, not a model's opinion.
-_LOCAL_REASONS = (
-    "Matches your work on: ",
-    "Close to a paper you value: ",
-    "Close to your notes and techniques",
-)
 
 
 def ranked_label(ranked_by: str) -> str:
@@ -55,7 +49,7 @@ def empty_line(result: RadarResult) -> str:
 
 def why_line(result: RadarResult, pick: Pick) -> str:
     """A model's why-line is its opinion, and every view says so."""
-    if result.ranked_by == "basic" or pick.why.startswith(_LOCAL_REASONS):
+    if result.ranked_by == "basic" or pick.why_is_local:
         return pick.why
     return f"Why for you: {pick.why} (model's opinion, not checked against the paper)"
 

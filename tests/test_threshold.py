@@ -94,8 +94,8 @@ def test_local_picks_go_by_score_and_report_the_base_and_reason():
     picks = pick_local([low, boosted], RADAR)
 
     assert picks == [
-        Choice(boosted, boosted.base, reason(boosted)),
-        Choice(low, low.base, reason(low)),
+        Choice(boosted, boosted.base, reason(boosted), why_is_local=True),
+        Choice(low, low.base, reason(low), why_is_local=True),
     ]
 
 
@@ -120,7 +120,7 @@ def test_a_judged_pick_keeps_the_models_score_and_why():
     candidate = _candidate("p1", 0.1)
 
     assert pick_judged([candidate], {"p1": Judged(2, "It helps.")}, RADAR) == [
-        Choice(candidate, 2, "It helps.")
+        Choice(candidate, 2, "It helps.", why_is_local=False)
     ]
 
 
@@ -130,6 +130,15 @@ def test_a_missing_why_line_becomes_the_local_reason():
     picks = pick_judged([candidate], {"p1": Judged(2, None)}, RADAR)
 
     assert picks[0].why == reason(candidate)
+    assert picks[0].why_is_local
+
+
+def test_a_models_why_that_reads_like_a_local_reason_is_not_local():
+    candidate = _candidate("p1")
+
+    picks = pick_judged([candidate], {"p1": Judged(2, reason(candidate))}, RADAR)
+
+    assert not picks[0].why_is_local
 
 
 def test_unjudged_candidates_are_never_picked_and_unknown_judgements_are_ignored():

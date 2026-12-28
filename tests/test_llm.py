@@ -13,7 +13,7 @@ from typing import Any
 
 import httpx2
 import pytest
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from delta_radar.config import LLMConfig, Price
 from delta_radar.llm import (
@@ -21,6 +21,7 @@ from delta_radar.llm import (
     LLMError,
     MissingKeyError,
     ModelOutputError,
+    _inline,
     cost_usd,
     ollama_models,
 )
@@ -808,3 +809,39 @@ def test_anthropic_reply_without_content(store: Store) -> None:
     body = json.loads(_reply("anthropic").content) | {"content": None}
     client, _ = _client(httpx2.Response(200, json=body), _reply("anthropic"))
     assert _ask(LLM(_config("anthropic"), store, http_client=client)).score == 2
+
+
+# --- nested definitions, written out for the OpenAI-style providers ------------
+
+
+class _Leaf(BaseModel):
+    n: int
+
+
+class _Tree(BaseModel):
+    leaves: list[_Leaf]
+    one: _Leaf = Field(description="the first")
+
+
+class _Node(BaseModel):
+    children: "list[_Node]"
+
+
+def test_inline_writes_definitions_in_place_of_refs() -> None:
+    schema = _inline(_Tree.model_json_schema())
+
+    text = json.dumps(schema)
+    assert "$ref" not in text
+    assert "$defs" not in text
+    assert schema["properties"]["leaves"]["items"]["properties"]["n"]["type"] == "integer"
+    assert schema["properties"]["one"]["description"] == "the first"
+    assert schema["properties"]["one"]["required"] == ["n"]
+
+
+def test_inline_leaves_a_flat_schema_alone() -> None:
+    assert _inline(Answer.model_json_schema()) == Answer.model_json_schema()
+
+
+def test_inline_refuses_a_recursive_schema() -> None:
+    with pytest.raises(ValueError, match="recursive"):
+        _inline(_Node.model_json_schema())
