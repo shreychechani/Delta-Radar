@@ -1,7 +1,8 @@
 """One radar run: what is new for a profile, the best of it, remembered.
 
-Nothing about a profile leaves the machine from here: the only requests are the fetch's.
-A RadarError is for the terminal.
+In basic mode nothing about a profile leaves the machine: the only requests are the fetch's.
+In key mode the ranking prompt also goes to the user's provider (match.rerank says what is in
+it). A RadarError is for the terminal, and so is the LLMError of a model call.
 """
 
 import hashlib
@@ -13,15 +14,18 @@ from datetime import datetime, time, timedelta
 from pathlib import Path
 from typing import NamedTuple
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, JsonValue
 
 from delta_radar import __version__
-from delta_radar.config import Config, Mode
+from delta_radar.config import Config, Mode, Provider
 from delta_radar.embed import Embedder, EmbedError
 from delta_radar.ingest import Progress, load_embedder, prepare, refresh
-from delta_radar.match.threshold import Choice, pick_local
+from delta_radar.llm import LLM
+from delta_radar.match.candidates import Candidate
+from delta_radar.match.rerank import rerank
+from delta_radar.match.threshold import Choice, Judged, pick_judged, pick_local
 from delta_radar.match.work import Found, Window, build_work, find_candidates
-from delta_radar.profile.build import ProfileView, fingerprint, load_view, rescan
+from delta_radar.profile.build import ProfileView, facts, fingerprint, load_view, rescan
 from delta_radar.profile.model import find_root, load_profile, load_scan, registered
 from delta_radar.profile.repo_scan import _same
 from delta_radar.sources.base import SourceError
@@ -36,7 +40,6 @@ _FURTHEST_BACK = timedelta(days=30)
 _LATE = timedelta(days=7)  # arXiv announces a paper days after it was submitted
 _OLD_SCAN = timedelta(days=7)
 _DAY = timedelta(days=1)
-_RANKED_BY = "basic"
 
 _NO_MODEL = (
     "The matching model is not on this machine, so only technique names and seed papers "
@@ -106,6 +109,18 @@ class Outcome(NamedTuple):
     warnings: tuple[str, ...]
 
 
+class _Key(NamedTuple):
+    """The user's model, in key mode."""
+
+    llm: LLM
+    provider: Provider
+    ranked_by: str
+
+
+def _ranked_by(key: _Key | None) -> str:
+    return "basic" if key is None else key.ranked_by
+
+
 class _Pending(NamedTuple):
     """A profile that needs a new run."""
 
@@ -156,7 +171,9 @@ def _prepare_profile(root: Path, now: datetime) -> None:
         rescan(root, load_taxonomy(), now=now)
 
 
-def _fingerprint(store: Store, config: Config, target: Target, options: Options) -> str:
+def _fingerprint(
+    store: Store, config: Config, target: Target, options: Options, ranked_by: str
+) -> str:
     """Everything that would make a run of the same day come out differently."""
     said = [
         fingerprint(target.root),
@@ -165,13 +182,13 @@ def _fingerprint(store: Store, config: Config, target: Target, options: Options)
         config.radar.model_dump(mode="json"),
         config.categories,
         options.days,
-        _RANKED_BY,
+        ranked_by,
         __version__,
     ]
     return hashlib.sha256(json.dumps(said, sort_keys=True).encode()).hexdigest()
 
 
-def _saved_result(run: Run, ref: str, name: str) -> RadarResult | None:
+def _saved_result(run: Run, ref: str, name: str, ranked_by: str) -> RadarResult | None:
     """A saved run as a result. None if it can't be read back or something was missing."""
     if run.params.get("complete") is not True:
         return None
@@ -185,7 +202,7 @@ def _saved_result(run: Run, ref: str, name: str) -> RadarResult | None:
                 "made_at": run.created_at,
                 "start": start,
                 "days": _days_since(start, run.created_at),
-                "ranked_by": _RANKED_BY,
+                "ranked_by": ranked_by,
                 "considered": run.params["considered"],
                 "picks": run.picks,
                 "repeated": True,
@@ -283,6 +300,20 @@ def _candidates(
     raise RadarError(f"{problem} {_REBUILD}")
 
 
+def _entry(candidate: Candidate, verdict: Judged | None) -> dict[str, JsonValue]:
+    """One line of the saved shortlist. The model's part only if it judged the paper."""
+    entry: dict[str, JsonValue] = {
+        "id": candidate.paper_id,
+        "base": candidate.base,
+        "score": candidate.score,
+        "parts": candidate.parts.model_dump(mode="json"),
+        "matched": list(candidate.matched),
+    }
+    if verdict is not None:
+        entry |= {"model_score": verdict.score, "why": verdict.why}
+    return entry
+
+
 def _match(
     store: Store,
     config: Config,
@@ -291,28 +322,38 @@ def _match(
     options: Options,
     now: datetime,
     *,
+    key: _Key | None,
     complete: bool,
 ) -> tuple[RadarResult, tuple[str, ...]]:
     """One profile's run, saved. Also what could not be read from the profile."""
     ref, root = item.target
     view, taxonomy = load_view(root, load_taxonomy(), store)  # after the fetch: seed titles
     found = _candidates(store, config, ref, view, taxonomy, item.window, embedder, now)
-    choices = pick_local(found.candidates, config.radar)
+    shortlist = found.candidates[:SHORTLIST]
+    run_id = uuid.uuid4().hex
+    judged: dict[str, Judged] = {}
+    if key is None:
+        choices = pick_local(found.candidates, config.radar)
+    else:
+        if shortlist:
+            judged = rerank(key.llm, key.provider, facts(view), shortlist, run_id=run_id)
+        choices = pick_judged(shortlist, judged, config.radar)
+    ranked_by = _ranked_by(key)
     result = RadarResult(
         ref=ref,
         name=view.name,
-        run_id=uuid.uuid4().hex,
+        run_id=run_id,
         made_at=now,
         start=item.window.start,
         days=_days_since(item.window.start, now),
-        ranked_by=_RANKED_BY,
+        ranked_by=ranked_by,
         considered=found.considered,
         picks=tuple(_pick(choice) for choice in choices),
     )
     run = Run(
         run_id=result.run_id,
         kind="radar",
-        run_mode="basic",
+        run_mode="basic" if key is None else "key",
         profile=ref,
         created_at=now,
         params={
@@ -324,19 +365,10 @@ def _match(
             "match": config.match.model_dump(mode="json"),
             "radar": config.radar.model_dump(mode="json"),
         },
-        shortlist=[
-            {
-                "id": c.paper_id,
-                "base": c.base,
-                "score": c.score,
-                "parts": c.parts.model_dump(mode="json"),
-                "matched": list(c.matched),
-            }
-            for c in found.candidates[:SHORTLIST]
-        ],
+        shortlist=[_entry(c, judged.get(c.paper_id)) for c in shortlist],
         picks=[pick.model_dump(mode="json") for pick in result.picks],
     )
-    store.save_run(run, [Shown(c.candidate.paper_id, c.why, c.score, _RANKED_BY) for c in choices])
+    store.save_run(run, [Shown(c.candidate.paper_id, c.why, c.score, ranked_by) for c in choices])
     return result, tuple(f"Profile {ref}: {warning}" for warning in view.warnings)
 
 
@@ -350,9 +382,16 @@ def run(
     seeds: Sequence[str] = (),
     progress: Progress | None = None,
 ) -> Outcome:
-    """A basic-mode run for each target, or today's saved one if nothing has changed."""
+    """A run for each target, or today's saved one if nothing has changed."""
+    key = None
     if config.mode is Mode.KEY and not options.basic:
-        raise RadarError("Key mode is not ready yet. Use --basic.")
+        assert config.llm is not None  # noqa: S101  (Config makes sure of it)
+        # Built before anything is fetched, so that a missing key shows at once.
+        key = _Key(
+            LLM(config.llm, store),
+            config.llm.provider,
+            f"key:{config.llm.model_for('rerank')}",
+        )
     midnight = _local_midnight(now)
     results: dict[str, RadarResult] = {}
     pending: list[_Pending] = []
@@ -361,9 +400,9 @@ def run(
         view, _ = load_view(target.root, load_taxonomy(), store)
         if not (view.techniques or view.notes or view.seeds):
             raise RadarError(_EMPTY)
-        mark = _fingerprint(store, config, target, options)
+        mark = _fingerprint(store, config, target, options, _ranked_by(key))
         if not options.again and (saved := store.find_run(target.ref, midnight, mark)):
-            result = _saved_result(saved, target.ref, view.name)
+            result = _saved_result(saved, target.ref, view.name, _ranked_by(key))
             if result is not None:
                 results[target.ref] = result
                 continue
@@ -379,7 +418,7 @@ def run(
         )
         for item in pending:
             results[item.target.ref], more = _match(
-                store, config, item, embedder, options, now, complete=complete
+                store, config, item, embedder, options, now, key=key, complete=complete
             )
             warnings += more
     return Outcome(tuple(results[target.ref] for target in targets), warnings)

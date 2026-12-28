@@ -9,11 +9,12 @@ from typing import Any
 
 import numpy as np
 import pytest
-from fake_net import FakeEmbedder, FakeNet, install, paper_id
+from fake_net import FakeEmbedder, FakeNet, install, install_model, paper_id
 
 from delta_radar import ingest, radar
 from delta_radar.config import Config, LLMConfig, Mode, RadarConfig
 from delta_radar.embed import MODEL_ID, EmbedError
+from delta_radar.llm import LLMError, MissingKeyError
 from delta_radar.match.work import Window
 from delta_radar.profile.model import Profile, create_profile, load_scan, register, save_scan
 from delta_radar.profile.repo_scan import RepoScan
@@ -493,17 +494,6 @@ def test_a_recent_scan_is_kept(store: Store, target: Target, net: FakeNet):
     assert saved[1] == recent
 
 
-def test_key_mode_is_not_ready(store: Store, target: Target, net: FakeNet):
-    config = CONFIG.model_copy(update={"mode": Mode.KEY, "llm": LLMConfig(provider="anthropic")})
-
-    with pytest.raises(RadarError) as raised:
-        _run(store, target, config=config)
-
-    assert str(raised.value) == "Key mode is not ready yet. Use --basic."
-    assert net.requests == []
-    assert _run(store, target, config=config, basic=True).results[0].ranked_by == "basic"
-
-
 def test_agent_mode_runs_as_basic(store: Store, target: Target, net: FakeNet):
     config = CONFIG.model_copy(update={"mode": Mode.AGENT})
 
@@ -651,3 +641,136 @@ def test_without_any_fetch_the_first_run_stays_the_start(
 
     assert third.results[0].start == NOW
     assert net.requests == []
+
+
+# --- key mode ---
+
+KEY = CONFIG.model_copy(update={"mode": Mode.KEY, "llm": LLMConfig(provider="anthropic")})
+RANKED = "key:claude-haiku-5-5"
+
+
+def test_a_key_mode_run(
+    store: Store, target: Target, net: FakeNet, monkeypatch: pytest.MonkeyPatch
+):
+    calls = install_model(monkeypatch)
+
+    outcome = _run(store, target, config=KEY)
+
+    [result] = outcome.results
+    assert result.ranked_by == RANKED
+    assert _ids(outcome) == [_day(NOW), _day(NOW, 1), _day(NOW, 2)]
+    pick = result.picks[0]
+    assert (pick.why, pick.why_is_local, pick.score) == ("It touches your work.", False, 2)
+    assert len(calls) == 1
+    body = calls[0].content.decode()
+    assert "Things that I care about" in body  # the profile reaches the model
+    assert NAME not in body  # its name never does
+    [(mode, run_id, shortlist)] = store._db.execute(
+        "SELECT run_mode, run_id, shortlist_json FROM runs"
+    ).fetchall()
+    assert (mode, run_id) == ("key", result.run_id)
+    first = json.loads(shortlist)[0]
+    assert (first["model_score"], first["why"]) == (2, "It touches your work.")
+    assert store._db.execute("SELECT DISTINCT ranked_by FROM shown").fetchall() == [(RANKED,)]
+    assert store._db.execute("SELECT run_id FROM usage").fetchall() == [(run_id,)]
+
+
+def test_the_model_reads_only_the_shortlist(
+    store: Store, target: Target, net: FakeNet, monkeypatch: pytest.MonkeyPatch
+):
+    calls = install_model(monkeypatch)
+    for number in range(30):
+        _add(store, f"2000.{number:05}")
+
+    _run(store, target, config=KEY)
+
+    [call] = calls
+    content = json.loads(call.content)["messages"][0]["content"]
+    assert content.count("<paper id=") == radar.SHORTLIST
+
+
+def test_only_papers_the_model_scores_high_are_shown(
+    store: Store, target: Target, net: FakeNet, monkeypatch: pytest.MonkeyPatch
+):
+    install_model(monkeypatch, {_day(NOW, 3): 2, _day(NOW): 1})
+
+    assert _ids(_run(store, target, config=KEY)) == [_day(NOW, 3)]
+
+
+def test_a_quiet_key_mode_run_is_saved(
+    store: Store, target: Target, net: FakeNet, monkeypatch: pytest.MonkeyPatch
+):
+    install_model(monkeypatch, 1)
+
+    outcome = _run(store, target, config=KEY)
+
+    assert _ids(outcome) == []
+    assert len(_rows(store, "runs")) == 1
+    assert _rows(store, "shown") == []
+
+
+def test_no_candidates_no_model_call(
+    store: Store, target: Target, net: FakeNet, monkeypatch: pytest.MonkeyPatch
+):
+    calls = install_model(monkeypatch)
+
+    outcome = _run(store, target, config=KEY, fetch=False)
+
+    assert calls == []
+    assert _ids(outcome) == []
+    assert outcome.results[0].ranked_by == RANKED
+
+
+def test_a_missing_key_stops_before_any_fetch(store: Store, target: Target, net: FakeNet):
+    with pytest.raises(MissingKeyError):
+        _run(store, target, config=KEY)
+
+    assert net.requests == []
+    assert _rows(store, "runs") == []
+
+
+def test_a_failing_model_saves_nothing(
+    store: Store, target: Target, net: FakeNet, monkeypatch: pytest.MonkeyPatch
+):
+    with monkeypatch.context() as broken:
+        # Too few papers judged: the model's answer can't be used.
+        install_model(broken)
+        broken.setattr(radar, "rerank", _fail_to_rank)
+        with pytest.raises(LLMError):
+            _run(store, target, config=KEY)
+    assert _rows(store, "runs") == []
+    assert _rows(store, "shown") == []
+
+    install_model(monkeypatch)
+
+    assert _ids(_run(store, target, config=KEY)) == [_day(NOW), _day(NOW, 1), _day(NOW, 2)]
+
+
+def _fail_to_rank(*args: object, **kwargs: object) -> None:
+    raise LLMError("no")
+
+
+def test_basic_in_key_mode_calls_no_model(
+    store: Store, target: Target, net: FakeNet, monkeypatch: pytest.MonkeyPatch
+):
+    calls = install_model(monkeypatch)
+
+    outcome = _run(store, target, config=KEY, basic=True)
+
+    assert outcome.results[0].ranked_by == "basic"
+    assert calls == []
+
+
+def test_a_key_mode_run_is_replayed_without_a_call(
+    store: Store, target: Target, net: FakeNet, monkeypatch: pytest.MonkeyPatch
+):
+    calls = install_model(monkeypatch)
+    basic = _run(store, target)
+
+    first = _run(store, target, config=KEY)
+    again = _run(store, target, config=KEY)
+
+    assert not first.results[0].repeated  # a basic result is not the model's
+    assert basic.results[0].ranked_by == "basic"
+    assert again.results[0] == first.results[0].model_copy(update={"repeated": True})
+    assert len(calls) == 1

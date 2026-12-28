@@ -4,13 +4,14 @@ import json
 import re
 from collections.abc import Sequence
 from datetime import date, datetime
-from typing import ClassVar
+from functools import partial
+from typing import Any, ClassVar
 
 import httpx2
 import numpy as np
 import pytest
 
-from delta_radar import ingest
+from delta_radar import ingest, radar
 from delta_radar.sources import base, limiter
 
 
@@ -108,12 +109,14 @@ class FakeEmbedder:
 def install(monkeypatch: pytest.MonkeyPatch, *, fake_model: bool = True) -> FakeNet:
     """Put the fakes in place. base.make_client stays real; only its transport changes."""
     net = FakeNet()
-    client = httpx2.Client
-    monkeypatch.setattr(
-        base.httpx2,
-        "Client",
-        lambda **settings: client(transport=httpx2.MockTransport(net), **settings),
-    )
+
+    # A class, not a function: the model SDKs check their client with isinstance.
+    class Client(httpx2.Client):
+        def __init__(self, **settings: Any) -> None:
+            settings.setdefault("transport", httpx2.MockTransport(net))
+            super().__init__(**settings)
+
+    monkeypatch.setattr(base.httpx2, "Client", Client)
     monkeypatch.setattr(limiter.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(ingest, "Embedder", FakeEmbedder)
     if fake_model:
@@ -121,3 +124,44 @@ def install(monkeypatch: pytest.MonkeyPatch, *, fake_model: bool = True) -> Fake
         monkeypatch.setattr(ingest, "download_model", lambda: None)
     FakeEmbedder.batches.clear()
     return net
+
+
+def install_model(
+    monkeypatch: pytest.MonkeyPatch, scores: dict[str, int] | int = 2
+) -> list[httpx2.Request]:
+    """Answer the ranking calls of a radar run. Returns the requests as they are made.
+
+    A dict gives each ID's score; an ID it does not name gets 0.
+    """
+    requests: list[httpx2.Request] = []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        body = json.loads(request.content)
+        asked = re.findall(r'<paper id="([^"]+)">', body["messages"][0]["content"])
+        items = [
+            {
+                "id": found,
+                "score": scores if isinstance(scores, int) else scores.get(found, 0),
+                "why": "It touches your work.",
+            }
+            for found in asked
+        ]
+        return httpx2.Response(
+            200,
+            json={
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "model": body["model"],
+                "content": [{"type": "text", "text": json.dumps({"items": items})}],
+                "stop_reason": "end_turn",
+                "stop_sequence": None,
+                "usage": {"input_tokens": 100, "output_tokens": 20},
+            },
+        )
+
+    client = httpx2.Client(transport=httpx2.MockTransport(answer))
+    monkeypatch.setattr(radar, "LLM", partial(radar.LLM, http_client=client))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "not-a-real-key")
+    return requests

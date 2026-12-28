@@ -23,6 +23,7 @@ from delta_radar.deliver.terminal import print_radar
 from delta_radar.embed import EmbedError
 from delta_radar.ingest import FetchReport, refresh
 from delta_radar.ingest import Progress as Step
+from delta_radar.llm import LLMError
 from delta_radar.profile.build import ProfileView, load_view, rescan
 from delta_radar.profile.model import ProfileError, find_root, load_profile, registered
 from delta_radar.profile.repo_scan import ScanError, _same
@@ -250,6 +251,9 @@ def radar(
             )
     except (ConfigError, StoreError, ProfileError, ScanError, RadarError, SourceError) as error:
         raise _fail(str(error)) from None
+    except LLMError as error:
+        # No fallback: local picks under a key-mode setup would look like the model's choice.
+        raise _fail(f"{error}\nTo match on this machine instead: dradar radar --basic") from None
     except KeyboardInterrupt:
         raise _fail("Stopped. Run the same command to carry on.", 130) from None
     # The seeds and the run both read the profile, so both can say the same thing.
