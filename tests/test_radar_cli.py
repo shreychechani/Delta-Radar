@@ -4,18 +4,21 @@ import json
 import time
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from io import StringIO
 from pathlib import Path
 from typing import Any
 
+import httpx2
 import pytest
-from fake_net import FakeNet, install
+from fake_net import FakeNet, install, install_model, paper_id
 from hypothesis import given
 from hypothesis import strategies as st
 from rich.console import Console
 from typer.testing import CliRunner, Result
 
 from delta_radar import cli, init
+from delta_radar import radar as radar_module
 from delta_radar.deliver import text
 from delta_radar.deliver.terminal import print_radar
 from delta_radar.match.candidates import Candidate, Parts, reason
@@ -439,16 +442,75 @@ def test_no_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert result.stdout == ""
 
 
-def test_key_mode_is_not_ready(tmp_path: Path, project: Path, net: FakeNet) -> None:
+def _key_mode(tmp_path: Path) -> None:
     config = tmp_path / ".config/delta/config.toml"
     config.write_text(
         'mode = "key"\n' + config.read_text() + '[llm]\nprovider = "anthropic"\n', encoding="utf-8"
     )
 
+
+def test_a_key_mode_screen(
+    tmp_path: Path, project: Path, net: FakeNet, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _key_mode(tmp_path)
+    best = paper_id(datetime.now(UTC).date() - timedelta(days=2))
+    install_model(monkeypatch, {best: 2})
+
+    result = radar()
+
+    assert result.exit_code == 0, result.output
+    shown = flat(result.stdout)
+    assert "ranked by claude-haiku-5-5 (key mode)" in shown
+    assert "1 of 7 new papers" in shown
+    assert f"Why for you: It touches your work. {OPINION}" in shown
+    cost = runner.invoke(cli.app, ["cost", "--json"])
+    [row] = json.loads(cost.stdout)["rows"]
+    assert (row["task"], row["model"]) == ("rerank", "claude-haiku-5-5")
+
+
+def test_a_quiet_key_mode_screen(
+    tmp_path: Path, project: Path, net: FakeNet, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _key_mode(tmp_path)
+    install_model(monkeypatch, 1)
+
+    result = radar()
+
+    assert result.exit_code == 0, result.output
+    assert "Nothing relevant this week. That's the point." in result.stdout
+
+
+HINT = "To match on this machine instead: dradar radar --basic"
+
+
+def test_a_missing_key(tmp_path: Path, project: Path, net: FakeNet) -> None:
+    _key_mode(tmp_path)
+
     result = radar()
 
     assert result.exit_code == 1
-    assert "Key mode is not ready yet. Use --basic." in result.stderr
+    assert "Set ANTHROPIC_API_KEY in your shell." in result.stderr
+    assert result.stderr.splitlines()[-1] == HINT
+    assert result.stdout == ""
+    assert net.requests == []
+
+
+def test_a_failing_model(
+    tmp_path: Path, project: Path, net: FakeNet, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _key_mode(tmp_path)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "not-a-real-key")
+    client = httpx2.Client(transport=httpx2.MockTransport(lambda request: httpx2.Response(401)))
+    monkeypatch.setattr(radar_module, "LLM", partial(radar_module.LLM, http_client=client))
+
+    result = radar()
+
+    assert result.exit_code == 1
+    assert result.stderr.splitlines() == [
+        "anthropic refused the key in ANTHROPIC_API_KEY.",
+        HINT,
+    ]
+    assert result.stdout == ""
     assert radar("--basic").exit_code == 0
 
 
