@@ -52,7 +52,20 @@ def why_line(result: RadarResult, pick: Pick) -> str:
     """A model's why-line is its opinion, and every view says so."""
     if result.ranked_by == "basic" or pick.why_is_local:
         return pick.why
-    return f"Why for you: {pick.why} (model's opinion, not checked against the paper)"
+    return _opinion(pick.why)
+
+
+def _opinion(why: str) -> str:
+    return f"Why for you: {why} (model's opinion, not checked against the paper)"
+
+
+def history_why(ranked_by: str, why: str) -> str:
+    """History rows don't record whose line it is, so outside basic mode all are labelled."""
+    return why if ranked_by == "basic" or not why else _opinion(why)
+
+
+def mode_tag(ranked_by: str) -> str:
+    return f"{ranked_by.partition(':')[0]} mode"
 
 
 def trusted_lines(pick: Pick) -> list[str]:
