@@ -4,14 +4,19 @@ Profile, paper and model text is only ever printed as Text, so that Rich reads n
 markup or emoji codes in it.
 """
 
+from collections.abc import Mapping, Sequence
+
 from rich.console import Console
 from rich.padding import Padding
 from rich.table import Table
 from rich.text import Text
 
 from delta_radar.deliver.text import (
+    day,
     empty_line,
     heading,
+    history_why,
+    mode_tag,
     paper_url,
     ranked_label,
     trusted_lines,
@@ -19,10 +24,12 @@ from delta_radar.deliver.text import (
 )
 from delta_radar.radar import Pick, RadarResult
 from delta_radar.sources.base import shorten
+from delta_radar.store import HistoryRow
 
 _ABSTRACT = 600
 _INDENT = (0, 0, 0, 3)
 _REPEATED = "Same result as earlier today. For a new match: dradar radar --again"
+_FEEDBACK = {"useful": "useful", "skip": "skipped"}
 
 
 def _print_pick(result: RadarResult, number: int, pick: Pick, console: Console) -> None:
@@ -61,3 +68,23 @@ def print_radar(result: RadarResult, console: Console) -> None:
     if result.repeated:
         console.print()
         console.print(Text(_REPEATED))
+
+
+def print_history(rows: Sequence[HistoryRow], names: Mapping[str, str], console: Console) -> None:
+    """names: profile ref -> name. A ref without one is shown as it is."""
+    papers = "paper" if len(rows) == 1 else "papers"
+    console.print(Text(f"dradar · history · {len(rows):,} {papers}"))
+    console.print()
+    table = Table.grid(padding=(0, 2))
+    table.add_column(no_wrap=True)
+    table.add_column(overflow="fold")
+    for row in rows:
+        table.add_row(Text(day(row.shown_at)), Text(f"{row.paper_id}  {row.title}"))
+        details = [
+            names.get(row.profile, row.profile),
+            history_why(row.ranked_by, row.why),
+            mode_tag(row.ranked_by),
+            _FEEDBACK.get(row.feedback or "", ""),
+        ]
+        table.add_row(Text(""), Text(" · ".join(part for part in details if part)))
+    console.print(table)

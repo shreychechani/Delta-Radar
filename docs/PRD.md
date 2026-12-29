@@ -106,7 +106,7 @@ Stored in `.delta/profile.yaml` (per project) and editable by hand; edits win, a
 - **GitHub Action template** that runs the radar on schedule in the user's own repo and emails the digest. Key mode or basic mode only; it never uses `CLAUDE_CODE_OAUTH_TOKEN` or any other AI-app login.
 
 ### 5.8 Feedback and Ask
-- `dradar useful <id>` / `dradar skip <id>` (also from MCP and the HTML page via copyable commands). Stored locally; tunes weights; powers the eval.
+- `dradar useful <id>` / `dradar skip <id>` (also from MCP and the HTML page via copyable commands). Stored locally; useful papers count as seeds, skipped ones don't come back; powers the eval.
 - `dradar ask "<question>" [--file path]`: local technique tags for the file, question redacted (code blocks, paths, identifiers, secrets), search recent cache + arXiv, rerank, verified cards. Key mode and agent mode only (agent mode runs it through the search loop); not available in basic mode.
 
 ## 6. Not in v1

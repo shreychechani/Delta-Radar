@@ -2,12 +2,13 @@
 
 import json
 import os
+import re
 import sys
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import typer
 from rich.console import Console
@@ -20,7 +21,7 @@ from delta_radar import __version__
 from delta_radar import init as setup
 from delta_radar.config import ConfigError, Mode, load_config
 from delta_radar.deliver.markdown import render_radar
-from delta_radar.deliver.terminal import print_radar
+from delta_radar.deliver.terminal import print_history, print_radar
 from delta_radar.embed import EmbedError
 from delta_radar.ingest import FetchReport, refresh
 from delta_radar.ingest import Progress as Step
@@ -44,8 +45,9 @@ from delta_radar.radar import (
     current_target,
 )
 from delta_radar.radar import run as run_radar
+from delta_radar.sources.arxiv import split_id
 from delta_radar.sources.base import SourceError
-from delta_radar.store import Store, StoreError, UsageRow
+from delta_radar.store import HistoryRow, Store, StoreError, UsageRow
 from delta_radar.taxonomy.idf import count_papers
 from delta_radar.taxonomy.loader import Taxonomy, load_taxonomy
 
@@ -480,3 +482,145 @@ def profile(
         typer.echo(json.dumps(view.model_dump(mode="json") | {"ref": ref, "papers": papers}))
     else:
         _print_profile(view, ref, papers)
+
+
+def _profile_names() -> dict[str, str]:
+    """ref -> name, for the registered profiles that can still be read."""
+    names: dict[str, str] = {}
+    for ref, folder in registered():
+        if os.path.isdir(folder):
+            # A broken profile only costs its name: the ref is shown instead.
+            with suppress(ProfileError):
+                names[ref] = load_profile(folder).name
+    return names
+
+
+def _either(refs: Sequence[str]) -> str:
+    return f"{', '.join(refs[:-1])} or {refs[-1]}"
+
+
+def _profile_ref(wanted: str) -> str:
+    """--profile takes a ref or a name."""
+    if re.fullmatch(r"p[0-9]+", wanted):
+        return wanted
+    refs = [ref for ref, name in _profile_names().items() if name == wanted]
+    if not refs:
+        raise _fail("No profile has this name.")
+    if len(refs) > 1:
+        raise _fail(f"Two profiles have this name. Use one of: {', '.join(refs)}.")
+    return refs[0]
+
+
+_Profile = Annotated[
+    str | None, typer.Option("--profile", metavar="P", help="One profile: p1, or its name.")
+]
+_Days = Annotated[int | None, typer.Option(min=1, help="Only papers shown this many days back.")]
+_Useful = Annotated[bool, typer.Option("--useful", help="Only papers marked useful.")]
+_Skipped = Annotated[bool, typer.Option("--skipped", help="Only papers you skipped.")]
+_Json = Annotated[bool, typer.Option("--json", help="Print JSON for scripts.")]
+_Ids = Annotated[list[str], typer.Argument(metavar="ID...", help="arXiv IDs or links.")]
+
+
+def _show_history(
+    words: Sequence[str],
+    profile: str | None,
+    days: int | None,
+    useful: bool,
+    skipped: bool,
+    as_json: bool,
+) -> None:
+    if useful and skipped:
+        raise _fail("Use --useful or --skipped, not both.")
+    feedback: Literal["useful", "skip"] | None = "useful" if useful else "skip" if skipped else None
+    # Capped so that a huge --days doesn't overflow the date.
+    since = None if days is None else datetime.now(UTC) - timedelta(days=min(days, 36_500))
+    try:
+        ref = None if profile is None else _profile_ref(profile)
+        with Store() as store:
+            # Every match: there is no --limit, and a cut list would give a wrong count.
+            rows: list[HistoryRow] = store.history(
+                words=words, profile=ref, since=since, feedback=feedback, limit=sys.maxsize
+            )
+        names = _profile_names() if rows else {}
+    except (ProfileError, StoreError, ValueError) as error:
+        raise _fail(str(error)) from None
+    if as_json:
+        papers = [row.model_dump(mode="json") | {"name": names.get(row.profile)} for row in rows]
+        typer.echo(json.dumps({"papers": papers}))
+    elif rows:
+        print_history(rows, names, Console(highlight=False))
+    elif words or ref is not None or since is not None or feedback is not None:
+        typer.echo("No paper matches.")
+    else:
+        typer.echo("Nothing shown yet. Run dradar radar.")
+
+
+@app.command()
+def history(
+    profile: _Profile = None,
+    days: _Days = None,
+    useful: _Useful = False,
+    skipped: _Skipped = False,
+    as_json: _Json = False,
+) -> None:
+    """List the papers dradar has shown you, newest first."""
+    _show_history((), profile, days, useful, skipped, as_json)
+
+
+@app.command()
+def find(
+    words: Annotated[list[str], typer.Argument(metavar="WORDS...", help="Words to look for.")],
+    profile: _Profile = None,
+    days: _Days = None,
+    useful: _Useful = False,
+    skipped: _Skipped = False,
+    as_json: _Json = False,
+) -> None:
+    """Find a paper shown before by words in its title, abstract or why-line."""
+    _show_history(words, profile, days, useful, skipped, as_json)
+
+
+def _mark(ids: Sequence[str], profile: str | None, value: Literal["useful", "skip"]) -> None:
+    """Save feedback for the IDs. Every ID is checked before anything is saved."""
+    try:
+        wanted = None if profile is None else _profile_ref(profile)
+        root = find_root(Path.cwd()) if wanted is None else None
+        here = None if root is None else _ref_of(root)
+        with Store() as store:
+            chosen: list[tuple[str, str]] = []
+            for given in ids:
+                found = split_id(given)
+                paper = given if found is None else found[0]
+                # Only a real ID reaches the database: other text may not even be valid UTF-8.
+                shown = [] if found is None else store.shown_in(paper)
+                if not shown or (wanted is not None and wanted not in shown):
+                    printable = "".join(c if c.isprintable() else "?" for c in paper[:80]) or "that"
+                    raise _fail(f"dradar has not shown you {printable}.")
+                if wanted is not None:
+                    ref = wanted
+                elif here in shown:
+                    ref = here
+                elif len(shown) == 1:
+                    ref = shown[0]
+                else:
+                    raise _fail(f"Shown in more than one profile. Add --profile {_either(shown)}.")
+                chosen.append((paper, ref))
+            now = datetime.now(UTC)
+            for paper, ref in chosen:
+                store.set_feedback(paper, ref, value, now)
+    except (ProfileError, StoreError) as error:
+        raise _fail(str(error)) from None
+
+
+@app.command()
+def useful(ids: _Ids, profile: _Profile = None) -> None:
+    """Mark papers as useful: papers close to them will rank higher."""
+    _mark(ids, profile, "useful")
+    typer.echo("Marked useful. Papers close to it will rank higher.")
+
+
+@app.command()
+def skip(ids: _Ids, profile: _Profile = None) -> None:
+    """Skip papers: they won't be shown again."""
+    _mark(ids, profile, "skip")
+    typer.echo("Skipped. It won't be shown again.")
