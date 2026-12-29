@@ -66,14 +66,14 @@ def test_default_path_is_under_the_home_cache(tmp_path: Path):
     assert default_db_path() == tmp_path / ".cache/delta/delta.db"
 
 
-def test_fresh_database_reaches_version_3(tmp_path: Path):
+def test_fresh_database_reaches_version_4(tmp_path: Path):
     path = tmp_path / "new/folder/delta.db"
 
     with Store(path):
         pass
 
     version, schema = _snapshot(path)
-    assert version == 3
+    assert version == 4
     assert {name for name, _ in schema} >= TABLES
     assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
 
