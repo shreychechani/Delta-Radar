@@ -53,7 +53,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] 3.3b Markdown digest, `--all` — done (reviewer findings fixed; security gate green)
 - [x] 3.4a Full-text search over history (FTS5, migration 4) — done (reviewer APPROVE, findings fixed; security gate green)
 - [x] 3.4b `dradar history`, `find`, `useful`, `skip` — done (model why-lines labelled in history; reviewer findings fixed; security gate green)
-- [ ] 3.5 No-leak and audit-hook tests over whole radar runs
+- [x] 3.5 No-leak and audit-hook tests over whole radar runs — done; no leak or credential access found; ARCHITECTURE §3 updated (reviewer APPROVE; security gate green)
 - [ ] 3.6 Set the cut-offs on real papers; prove the acceptance list (needs 2.6)
 
 ## Later phases

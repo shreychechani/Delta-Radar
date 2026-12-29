@@ -1,24 +1,33 @@
 """Rule 2: code never leaves the machine. Only allowlisted fields go out (ARCHITECTURE §3).
 
-Two runs: `dradar fetch` with an arXiv search, and a whole run on a sample project.
+Three runs: `dradar fetch` with an arXiv search, a whole run on a sample project up to the
+profile, and one through `dradar radar` in basic and key mode.
 """
 
 import json
 import re
+import sqlite3
+import time
+from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
 from urllib.parse import unquote_plus
 
+import anthropic
 import httpx2
 import pytest
-from fake_net import install
+from fake_net import FakeNet, install, install_model
 from sample_repo import BIB_TITLE, NOTE_WORDS, make_sample_repo
 from typer.testing import CliRunner
 
-from delta_radar import embed
+from delta_radar import cli, embed, prompts
 from delta_radar.cli import app
 from delta_radar.config import Config
 from delta_radar.ingest import refresh
+from delta_radar.match.candidates import Candidate
+from delta_radar.match.rerank import Ranking, user_prompt
 from delta_radar.profile.build import facts, load_view
 from delta_radar.profile.model import Profile, profile_path, scan_path
 from delta_radar.profile.seeds import SeedList, read_seeds
@@ -143,33 +152,7 @@ def test_a_whole_run_on_a_sample_project_sends_nothing_private(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     project = tmp_path / f"{CANARY}-project"
-    make_sample_repo(project)
-    home = tmp_path / "home"
-    home.mkdir()
-    netrc = "".join(f"machine {host} login {CANARY} password {CANARY}-pw\n" for host in HOSTS)
-    (home / ".netrc").write_text(netrc)
-    (home / ".netrc").chmod(0o600)
-    monkeypatch.chdir(project)
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
-    monkeypatch.setenv("PATH", str(tmp_path / "empty"))  # no AI app
-    for name in TOKEN_VARS:
-        monkeypatch.setenv(name, f"{CANARY}-{name}")
-    net = install(monkeypatch)
-    net.ollama = ["llama3:8b"]
-
-    def dradar(*arguments: str) -> str:
-        result = CliRunner().invoke(app, list(arguments))
-        assert result.exit_code == 0, result.output
-        return result.stdout
-
-    dradar("init", "--yes", "--seed", "2106.09685")
-    # The user lists their notes file by hand.
-    profile = profile_path(project)
-    text = profile.read_text()
-    assert "notes_files: []" in text
-    profile.write_text(text.replace("notes_files: []", 'notes_files: ["notes.md"]'))
-    dradar("fetch", "--days", "2")
+    dradar, net = _sample_project(tmp_path, project, monkeypatch)
     shown = json.loads(dradar("profile", "--rescan", "--json"))
 
     ollama = [r for r in net.requests if r.url.host == "localhost"]
@@ -221,3 +204,161 @@ EXPECTED = (
     "sparse-retrieval",
     "text-embeddings",
 )
+
+
+TRUSTED = "Zebediah Quillfeather"
+
+
+class _Noon(datetime):
+    @classmethod
+    def now(cls, tz: Any = None) -> "_Noon":
+        return super().now(tz).replace(hour=12, minute=0, second=0, microsecond=0)
+
+
+@pytest.fixture
+def at_noon(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """The fake arXiv dates its papers at 10:00 UTC, so the runs must not depend on the hour."""
+    monkeypatch.setenv("TZ", "UTC")
+    time.tzset()
+    monkeypatch.setattr(cli, "datetime", _Noon)
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+@pytest.mark.usefixtures("at_noon")
+def test_whole_radar_runs_send_nothing_private(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    project = tmp_path / f"{CANARY}-project"
+    dradar, net = _sample_project(tmp_path, project, monkeypatch)
+    profile = profile_path(project)
+    text = profile.read_text()
+    assert "trusted_authors: []" in text
+    profile.write_text(text.replace("trusted_authors: []", f'trusted_authors: ["{TRUSTED}"]'))
+
+    # Basic mode: arXiv and Hugging Face only.
+    before = len(net.requests)
+    basic = json.loads(dradar("radar", "--basic", "--json"))["results"][0]
+    assert basic["picks"]
+    basic_requests = net.requests[before:]
+    assert basic_requests
+    for request in basic_requests:
+        _check_radar(request, tmp_path)
+    name = basic["name"]
+    assert CANARY in name  # the profile is named after the folder
+    _check_digest(project, name, tmp_path)
+    dradar("useful", basic["picks"][0]["paper_id"])
+
+    # Key mode: exactly one more host, the provider.
+    config = Path.home() / ".config/delta/config.toml"
+    config.write_text('mode = "key"\n[llm]\nprovider = "anthropic"\n')
+    asked = install_model(monkeypatch)
+    key = f"{CANARY}-ANTHROPIC_API_KEY"
+    monkeypatch.setenv("ANTHROPIC_API_KEY", key)
+    before = len(net.requests)
+    ranked = json.loads(dradar("radar", "--again", "--json"))["results"][0]
+    assert ranked["ranked_by"].startswith("key:")
+    assert ranked["picks"]
+    for request in net.requests[before:]:
+        _check_radar(request, tmp_path)
+    (request,) = asked
+    assert (request.method, str(request.url)) == ("POST", "https://api.anthropic.com/v1/messages")
+    assert request.headers["authorization"] == f"Bearer {key}"  # the key header
+    headers = [(n, v) for n, v in request.headers.multi_items() if n.lower() != "authorization"]
+    body = json.loads(request.content)
+    assert set(body) == {"model", "max_tokens", "system", "messages", "output_config"}
+    assert body["system"] == prompts.load("rerank")
+    assert body["output_config"] == {
+        "format": {"type": "json_schema", "schema": anthropic.transform_schema(Ranking)}
+    }
+    with Store() as store:
+        view, _ = load_view(project, load_taxonomy(), store)
+        (run,) = [r for r in _rows("runs") if r["run_id"] == ranked["run_id"]]
+        shortlist = [entry["id"] for entry in json.loads(run["shortlist_json"])]
+        papers = store.papers_by_id(shortlist)
+    assert shortlist
+    candidates = [
+        cast(
+            Candidate,
+            SimpleNamespace(paper_id=i, title=papers[i].title, abstract=papers[i].abstract),
+        )
+        for i in shortlist
+    ]
+    said = user_prompt(facts(view), candidates)
+    assert body["messages"] == [{"role": "user", "content": said}]
+    _nothing_private(f"{request.url} {headers} {request.content.decode()}", tmp_path)
+    _nothing_private(said, tmp_path)
+    # Or all of this would pass on an empty prompt.
+    assert facts(view).techniques
+    taxonomy = load_taxonomy()
+    assert all(taxonomy.techniques[slug].name in said for slug in EXPECTED)
+    assert all(words in said for words in NOTE_WORDS)
+
+    # A trusted name stays on this machine.
+    assert TRUSTED in view.trusted_authors
+    for sent in [*net.requests, *asked]:
+        everything = f"{_sent(sent)} {sent.content.decode(errors='replace')}"
+        assert "quillfeather" not in everything.lower()
+
+    for table in ("runs", "shown", "feedback"):
+        rows = _rows(table)
+        assert rows, table
+        _nothing_private(json.dumps(rows), tmp_path)
+    _check_digest(project, name, tmp_path)
+
+
+def _sample_project(
+    tmp_path: Path, project: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Callable[..., str], FakeNet]:
+    """The sample project, set up and fetched, with canaries all around it."""
+    make_sample_repo(project)
+    home = tmp_path / "home"
+    home.mkdir()
+    netrc = "".join(f"machine {host} login {CANARY} password {CANARY}-pw\n" for host in HOSTS)
+    (home / ".netrc").write_text(netrc)
+    (home / ".netrc").chmod(0o600)
+    monkeypatch.chdir(project)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))  # no AI app
+    for name in TOKEN_VARS:
+        monkeypatch.setenv(name, f"{CANARY}-{name}")
+    net = install(monkeypatch)
+    net.ollama = ["llama3:8b"]
+
+    def dradar(*arguments: str) -> str:
+        result = CliRunner().invoke(app, list(arguments))
+        assert result.exit_code == 0, result.output
+        return result.stdout
+
+    dradar("init", "--yes", "--seed", "2106.09685")
+    # The user lists their notes file by hand.
+    profile = profile_path(project)
+    text = profile.read_text()
+    assert "notes_files: []" in text
+    profile.write_text(text.replace("notes_files: []", 'notes_files: ["notes.md"]'))
+    dradar("fetch", "--days", "2")
+    return dradar, net
+
+
+def _check_radar(request: httpx2.Request, tmp_path: Path) -> None:
+    """_check, and a search names only categories and dates."""
+    _check(request, tmp_path)
+    if "search_query" in request.url.params:
+        assert LISTING_QUERY.fullmatch(request.url.params["search_query"])
+
+
+def _rows(table: str) -> list[dict[str, Any]]:
+    database = sqlite3.connect(Path.home() / ".cache/delta/delta.db")
+    database.row_factory = sqlite3.Row
+    try:
+        return [dict(row) for row in database.execute(f"SELECT * FROM {table}")]  # noqa: S608
+    finally:
+        database.close()
+
+
+def _check_digest(project: Path, name: str, tmp_path: Path) -> None:
+    """No path, and no canary but the profile's name, which is meant to be there."""
+    (digest,) = (project / ".delta/digests").iterdir()
+    text = digest.read_text()
+    assert name in text
+    _nothing_private(text.replace(name, ""), tmp_path)

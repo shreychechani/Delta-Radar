@@ -2,7 +2,7 @@
 
 Three parts: a text scan of what we ship, a check of what really goes over the wire when
 every known credential variable is set to a canary, and an audit hook around a real
-`dradar init` in its own process. The hook sees what Python reports: files opened or
+`dradar init` and radar runs in their own process. The hook sees what Python reports: files opened or
 listed, databases, processes and connections. It cannot see `stat` calls, or files opened
 by native code.
 """
@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import httpx2
 import pytest
@@ -222,9 +223,10 @@ def test_the_anthropic_sdk_tracing_stays_off(
 # Runs in a fresh interpreter: a hook can't be removed again, and it has to be in place
 # before delta-radar is imported. https://docs.python.org/3/library/audit_events.html
 DRIVER = """
-import json, os, sys
+import json, os, re, sys
 
 root, report, touch = os.path.realpath(sys.argv[1]), sys.argv[2], sys.argv[3]
+commands, key_mode = json.loads(sys.argv[4]), sys.argv[5] == "key"
 FILES = {"open", "os.listdir", "os.scandir", "sqlite3.connect"}
 PROCESSES = {
     "subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "os.spawn", "os.fork",
@@ -261,17 +263,86 @@ if touch:
 
 from delta_radar.cli import app
 
-try:
-    app(["init", "--yes"])
-except SystemExit as stop:
-    seen["exit"] = stop.code
+
+
+def run(command):
+    try:
+        app(command)
+    except SystemExit as stop:
+        return stop.code
+
+
+def store_papers():
+    from datetime import UTC, datetime, timedelta
+
+    from delta_radar.sources.base import Paper
+    from delta_radar.store import Store
+
+    now = datetime.now(UTC)
+    papers = [
+        Paper(
+            id=f"2611.0000{n}",
+            source="arxiv",
+            title=f"Faiss search {n}",
+            abstract="We speed up approximate nearest neighbor search with Faiss.",
+            published=now - timedelta(days=1),
+        )
+        for n in (1, 2, 3)
+    ]
+    with Store() as store:
+        store.save_papers(papers, at=now)
+
+
+def use_key_mode():
+    from functools import partial
+
+    import httpx2
+
+    from delta_radar import radar
+
+    path = os.path.expanduser("~/.config/delta/config.toml")
+    with open(path, "w") as file:
+        file.write('mode = "key"\\n[llm]\\nprovider = "anthropic"\\n')
+
+    def answer(request):
+        seen["model_calls"] += 1
+        asked = re.findall(r'<paper id="([^"]+)">', json.loads(request.content)["messages"][0]["content"])
+        items = [{"id": found, "score": 2, "why": "It touches your work."} for found in asked]
+        reply = {
+            "id": "msg_1",
+            "type": "message",
+            "role": "assistant",
+            "model": "m",
+            "content": [{"type": "text", "text": json.dumps({"items": items})}],
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 1, "output_tokens": 1},
+        }
+        return httpx2.Response(200, json=reply)
+
+    client = httpx2.Client(transport=httpx2.MockTransport(answer))
+    radar.LLM = partial(radar.LLM, http_client=client)
+
+
+seen["model_calls"] = 0
+seen["exits"] = [run(commands[0])]
+if commands[1:]:
+    store_papers()
+    if key_mode:
+        use_key_mode()
+    network = ("connects", "lookups", "datagrams")
+    start = {kind: len(seen[kind]) for kind in network}
+    seen["exits"] += [run(command) for command in commands[1:]]
+    seen["after_first"] = {kind: seen[kind][start[kind] :] for kind in network}
 
 with open(report, "w") as file:
     json.dump(seen, file)
 """
 
 
-def _init_under_audit(tmp_path: Path, touch: str = "") -> dict[str, list[str]]:
+def _run_under_audit(
+    tmp_path: Path, *commands: list[str], touch: str = "", mode: str = "basic"
+) -> dict[str, Any]:
+    """`init --yes`, then the given commands, all under the hook."""
     home, project, programs = tmp_path / "home", tmp_path / "project", tmp_path / "bin"
     marker = tmp_path / "started"
     for base in (home, project):
@@ -293,10 +364,20 @@ def _init_under_audit(tmp_path: Path, touch: str = "") -> dict[str, list[str]]:
         "PATH": str(programs),
         "PYTHONPATH": str(ROOT / "src"),
     }
+    if mode == "key":
+        env["ANTHROPIC_API_KEY"] = KEY
     if "SYSTEMROOT" in os.environ:  # Windows needs it to open sockets
         env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
     done = subprocess.run(
-        [sys.executable, str(driver), str(tmp_path), str(report), touch],
+        [
+            sys.executable,
+            str(driver),
+            str(tmp_path),
+            str(report),
+            touch,
+            json.dumps([["init", "--yes"], *commands]),
+            mode,
+        ],
         cwd=project,
         env=env,
         capture_output=True,
@@ -306,11 +387,11 @@ def _init_under_audit(tmp_path: Path, touch: str = "") -> dict[str, list[str]]:
     assert done.returncode == 0, done.stderr
     assert not marker.exists()
     seen = json.loads(report.read_text())
-    assert seen["exit"] == 0, done.stdout + done.stderr
+    assert seen["exits"] == [0] * (len(commands) + 1), done.stdout + done.stderr
     return seen
 
 
-def _check_audit(seen: dict[str, list[str]]) -> None:
+def _check_audit(seen: dict[str, Any]) -> None:
     def private(path: str) -> bool:
         parts = Path(path).parts
         return bool(AI_APP_DIRS & set(parts)) or bool(LOGIN_NAMES.search(Path(path).as_posix()))
@@ -326,15 +407,29 @@ def _check_audit(seen: dict[str, list[str]]) -> None:
 
 
 def test_init_opens_nothing_of_an_ai_app_and_starts_nothing(tmp_path: Path) -> None:
-    seen = _init_under_audit(tmp_path)
+    seen = _run_under_audit(tmp_path)
 
     _check_audit(seen)
     # The hook did see the run.
     assert "project/rank.py" in [Path(path).as_posix() for path in seen["paths"]]
 
 
+@pytest.mark.parametrize(("mode", "calls"), [("basic", 0), ("key", 1)])
+def test_a_radar_run_reads_no_login_and_connects_nowhere(
+    tmp_path: Path, mode: str, calls: int
+) -> None:
+    """In key mode the SDK gets a key, so it must not read the planted .config/anthropic files."""
+    seen = _run_under_audit(tmp_path, ["radar", "--no-fetch", "--json"], mode=mode)
+
+    _check_audit(seen)
+    # Not even Ollama's: the reply to the model call comes from a mock.
+    assert seen["after_first"] == {"connects": [], "lookups": [], "datagrams": []}
+    assert seen["model_calls"] == calls
+    assert any(path.endswith("delta.db") for path in seen["paths"])
+
+
 def test_the_audit_hook_sees_an_ai_app_file(tmp_path: Path) -> None:
-    seen = _init_under_audit(tmp_path, touch=".claude/x")
+    seen = _run_under_audit(tmp_path, touch=".claude/x")
 
     with pytest.raises(AssertionError):
         _check_audit(seen)
