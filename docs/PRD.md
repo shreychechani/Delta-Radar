@@ -93,7 +93,7 @@ Stored in `.delta/profile.yaml` (per project) and editable by hand; edits win, a
 
 ### 5.6 History (`dradar history`, `dradar find "<words>"`)
 - Every paper that was ever shown (radar or search) is kept with date, profile, why-line, card and feedback.
-- Full-text search over titles, abstracts, why-lines and notes (SQLite FTS5). Filters: profile, date range, useful/skipped.
+- Full-text search over titles, abstracts and why-lines (SQLite FTS5). Filters: profile, date range, useful/skipped.
 
 ### 5.7 Delivery
 - **CLI** output (rich, readable, also `--json`).

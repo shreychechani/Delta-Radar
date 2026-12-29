@@ -46,6 +46,18 @@ def _utc(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     time.tzset()
 
 
+class _Noon(datetime):
+    @classmethod
+    def now(cls, tz: Any = None) -> "_Noon":
+        return super().now(tz).replace(hour=12, minute=0, second=0, microsecond=0)
+
+
+@pytest.fixture(autouse=True)
+def _at_noon(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The fake arXiv dates its papers at 10:00 UTC: before that hour an eighth day is in the week.
+    monkeypatch.setattr(cli, "datetime", _Noon)
+
+
 def make_pick(paper_id: str = "2512.01234", **fields: Any) -> Pick:
     values: dict[str, Any] = {
         "paper_id": paper_id,

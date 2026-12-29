@@ -6,14 +6,16 @@ from an MCP tool.
 """
 
 import json
+import re
 import sqlite3
+import unicodedata
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Literal, NamedTuple, Self
 
-from pydantic import AwareDatetime, BaseModel, JsonValue
+from pydantic import AwareDatetime, BaseModel, JsonValue, field_validator
 
 from delta_radar.sources.base import Paper, PaperSignal
 
@@ -85,6 +87,24 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         # Ask for recent days once more, which fills the new columns.
         "DELETE FROM fetched_days",
     ),
+    (
+        # Its own copy of the text, so that updating a paper can't break the index.
+        """CREATE VIRTUAL TABLE shown_text USING fts5(title, abstract, why,
+          tokenize = 'porter unicode61 remove_diacritics 2')""",
+        """INSERT INTO shown_text (rowid, title, abstract, why)
+          SELECT shown.id, papers.title, papers.abstract, COALESCE(shown.why, '')
+          FROM shown JOIN papers ON papers.id = shown.paper_id""",
+        # A trigger, so that no later writer can forget the index.
+        """CREATE TRIGGER shown_text_add AFTER INSERT ON shown BEGIN
+          INSERT INTO shown_text (rowid, title, abstract, why)
+          SELECT NEW.id, title, abstract, COALESCE(NEW.why, '') FROM papers
+          WHERE id = NEW.paper_id; END""",
+    ),
+)
+
+_NO_FTS5 = (
+    "This Python's SQLite has no full-text search (FTS5)."
+    " Install delta-radar with uv, which can bring its own Python."
 )
 
 _APPLY_WAITING_SIGNAL = """UPDATE papers SET (hf_upvotes, code_url) =
@@ -164,6 +184,25 @@ class Shown(NamedTuple):
     ranked_by: str
 
 
+class HistoryRow(BaseModel):
+    paper_id: str
+    title: str
+    profile: str
+    mode: str
+    set_name: str | None
+    why: str
+    score: float | None
+    shown_at: datetime
+    ranked_by: str
+    feedback: Literal["useful", "skip"] | None
+
+    @field_validator("feedback", mode="before")
+    @classmethod
+    def _decode(cls, value: object) -> object:
+        # The column is read as bytes, which pydantic turns into str but not into a Literal.
+        return value.decode() if isinstance(value, bytes) else value
+
+
 def default_db_path() -> Path:
     return Path.home() / ".cache/delta/delta.db"
 
@@ -215,6 +254,23 @@ def _run(row: tuple) -> Run | None:
         return None
 
 
+_MAX_TOKENS = 32
+
+
+def _match_query(words: Sequence[str]) -> str:
+    """An FTS5 query for rows with every word, or a word that starts with it.
+
+    Only letters and digits are kept and each word is quoted, so no input is query syntax.
+    """
+    # NFC first: a decomposed accent would otherwise split its word in two.
+    tokens = re.findall(r"[^\W_]+", unicodedata.normalize("NFC", " ".join(words)))
+    if not tokens:
+        raise ValueError("Give at least one word to search for.")
+    # Repeats change nothing and cost time that grows faster than their number.
+    unique = list(dict.fromkeys(tokens))[:_MAX_TOKENS]
+    return " ".join(f'"{token}" *' for token in unique)
+
+
 def _version(db: sqlite3.Connection) -> int:
     """The schema version, refusing a database newer than this code."""
     version = db.execute("PRAGMA user_version").fetchone()[0]
@@ -241,6 +297,7 @@ def _migrate(db: sqlite3.Connection) -> None:
 class Store:
     def __init__(self, path: Path | None = None) -> None:
         self._path = default_db_path() if path is None else path
+        failure = None
         try:
             self._path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             # Private before SQLite opens it; its -wal and -shm files copy this mode.
@@ -257,7 +314,11 @@ class Store:
                 self._db.close()
                 raise
         except (OSError, sqlite3.Error) as error:
-            raise StoreError(f"Can't open the database at {self._path}: {error}") from error
+            if "no such module: fts5" not in str(error):
+                raise StoreError(f"Can't open the database at {self._path}: {error}") from error
+            failure = _NO_FTS5
+        if failure is not None:
+            raise StoreError(failure)
 
     def __enter__(self) -> Self:
         return self
@@ -510,6 +571,79 @@ class Store:
                 " VALUES (?, ?, ?, ?)",
                 (paper_id, profile, value, _timestamp(at)),
             )
+
+    def history(
+        self,
+        *,
+        words: Sequence[str] = (),
+        profile: str | None = None,
+        since: datetime | None = None,
+        feedback: Literal["useful", "skip"] | None = None,
+        limit: int = 100,
+    ) -> list[HistoryRow]:
+        """What was shown, one row per paper and profile: its newest, or with words its best.
+
+        With words the best match is first, else the newest. ValueError: no word in words.
+        """
+        source, order = "shown", "shown.shown_at DESC, shown.id DESC"
+        conditions: list[str] = []
+        parameters: list[object] = []
+        if words:
+            source = "shown_text JOIN shown ON shown.id = shown_text.rowid"
+            # Title, abstract, why-line. Lower is better.
+            order = f"bm25(shown_text, 5.0, 1.0, 5.0), {order}"
+            conditions.append("shown_text MATCH ?")
+            parameters.append(_match_query(words))
+        for condition, value in (
+            ("shown.profile = ?", profile),
+            ("shown.shown_at >= ?", None if since is None else _timestamp(since)),
+            ("feedback.value = ?", feedback),
+        ):
+            if value is not None:
+                conditions.append(condition)
+                parameters.append(value)
+        where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+        rows = self._query(
+            # As bytes: SQLite's error for text that is not UTF-8 quotes the stored value.
+            "SELECT CAST(shown.paper_id AS BLOB), CAST(papers.title AS BLOB),"  # noqa: S608 (constants)
+            " CAST(shown.profile AS BLOB), CAST(shown.mode AS BLOB),"
+            " CAST(shown.set_name AS BLOB), CAST(COALESCE(shown.why, '') AS BLOB), shown.score,"
+            " CAST(shown.shown_at AS BLOB), CAST(shown.ranked_by AS BLOB), CAST(feedback.value AS BLOB)"
+            f" FROM {source} JOIN papers ON papers.id = shown.paper_id"
+            " LEFT JOIN feedback ON feedback.paper_id = shown.paper_id"
+            f" AND feedback.profile = shown.profile {where} ORDER BY {order}",
+            tuple(parameters),
+        )
+        # Raise outside the except block, as elsewhere: the error holds text from the file.
+        try:
+            found = [
+                HistoryRow.model_validate(dict(zip(HistoryRow.model_fields, row, strict=True)))
+                for row in rows
+            ]
+        except ValueError:
+            found = None
+        if found is None:
+            raise StoreError(f"The database at {self._path} holds a damaged history record.")
+        first: dict[tuple[str, str], HistoryRow] = {}
+        for row in found:
+            first.setdefault((row.paper_id, row.profile), row)
+        return list(first.values())[:limit]
+
+    def shown_in(self, paper_id: str) -> list[str]:
+        """The refs of the profiles that were shown this paper, the first one shown first."""
+        rows = self._query(
+            "SELECT CAST(profile AS BLOB) FROM shown WHERE paper_id = ?"
+            " GROUP BY profile ORDER BY MIN(shown_at), MIN(id)",
+            (paper_id,),
+        )
+        # Raise outside the except block, as in history.
+        try:
+            refs = [row[0].decode() for row in rows]
+        except (AttributeError, UnicodeDecodeError):
+            refs = None
+        if refs is None:
+            raise StoreError(f"The database at {self._path} holds a damaged history record.")
+        return refs
 
     def close(self) -> None:
         self._db.close()
