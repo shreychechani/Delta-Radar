@@ -17,6 +17,8 @@ from typing import Literal, NamedTuple, Self
 
 from pydantic import AwareDatetime, BaseModel, JsonValue, field_validator
 
+from delta_radar.cards.model import Card, Claim
+from delta_radar.cards.sentences import SPLITTER, Sentence
 from delta_radar.sources.base import Paper, PaperSignal
 
 # Index 0 is version 1. One SQL statement per string. Never edit a released version: add one.
@@ -100,6 +102,18 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
           SELECT NEW.id, title, abstract, COALESCE(NEW.why, '') FROM papers
           WHERE id = NEW.paper_id; END""",
     ),
+    (
+        """CREATE TABLE full_texts (paper_id TEXT PRIMARY KEY REFERENCES papers(id) ON DELETE CASCADE,
+          version INTEGER NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('html','pdf','none')),
+          splitter INTEGER NOT NULL, fetched_at TEXT NOT NULL)""",
+        "ALTER TABLE sentences ADD COLUMN anchor TEXT",
+        "ALTER TABLE sentences ADD COLUMN top TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE cards ADD COLUMN paper_version INTEGER NOT NULL DEFAULT 1",
+        # A claim carries its own evidence, so a new text never moves it to another sentence.
+        "ALTER TABLE claims ADD COLUMN section TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE claims ADD COLUMN sentence TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE claims ADD COLUMN anchor TEXT",
+    ),
 )
 
 _NO_FTS5 = (
@@ -163,6 +177,45 @@ class WindowPaper(NamedTuple):
     first_seen: datetime
     code_url: str | None
     upvotes: int | None
+
+
+class StoredPaper(NamedTuple):
+    paper_id: str
+    version: int
+    source: str
+    title: str
+    abstract: str
+    authors: tuple[str, ...]
+    published: datetime
+    code_url: str | None
+
+
+class StoredText(NamedTuple):
+    version: int
+    kind: str
+    splitter: int
+    fetched_at: datetime
+    sentences: tuple[Sentence, ...]
+
+
+class ClaimRow(NamedTuple):
+    """A claim as the checks left it."""
+
+    text: str
+    sid: str
+    quote: str
+    section: str
+    sentence: str
+    anchor: str | None
+    problem: str | None
+    """None: it passed. Else one of our own reason codes, never a model's words."""
+
+
+class RunCost(BaseModel):
+    calls: int
+    usd: float
+    """Sum of the priced calls."""
+    unpriced_calls: int
 
 
 class Run(BaseModel):
@@ -252,6 +305,73 @@ def _run(row: tuple) -> Run | None:
         )
     except (TypeError, ValueError, RecursionError):
         return None
+
+
+def _decoded(value: bytes | None) -> str | None:
+    return None if value is None else value.decode()
+
+
+def _stored_paper(row: tuple) -> StoredPaper:
+    """A TypeError or ValueError means the row is damaged."""
+    paper_id, version, source, title, abstract, authors, published, code_url = row
+    names = json.loads(authors)
+    if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+        raise ValueError
+    submitted = datetime.fromisoformat(published.decode())
+    if not isinstance(version, int) or submitted.utcoffset() is None:
+        raise ValueError
+    return StoredPaper(
+        paper_id.decode(),
+        version,
+        source.decode(),
+        title.decode(),
+        abstract.decode(),
+        tuple(names),
+        submitted,
+        _decoded(code_url),
+    )
+
+
+def _stored_text(rows: list[tuple]) -> StoredText:
+    """A full_texts row joined to its sentences. A TypeError or ValueError means damage."""
+    version, kind, splitter, fetched_at = rows[0][:4]
+    at = datetime.fromisoformat(fetched_at.decode())
+    if not isinstance(version, int) or not isinstance(splitter, int) or at.utcoffset() is None:
+        raise ValueError
+    sentences = tuple(
+        Sentence(sid.decode(), section.decode(), text.decode(), _decoded(anchor), top.decode())
+        for *_, sid, section, text, anchor, top in rows
+        if sid is not None
+    )
+    return StoredText(version, kind.decode(), splitter, at, sentences)
+
+
+def _card(paper_id: str, rows: list[tuple]) -> Card:
+    """A cards row joined to its checked claims. A TypeError or ValueError means damage."""
+    stored, version = rows[0][:2]
+    data = json.loads(stored)
+    if not isinstance(data, dict):
+        raise ValueError
+    claims = tuple(
+        Claim.model_validate(
+            {
+                "text": text,
+                "sid": sid,
+                "section": section,
+                "sentence": sentence,
+                "anchor": anchor,
+                "checked_by": _decoded(checked_by),
+            }
+        )
+        for _, _, text, sid, section, sentence, anchor, checked_by in rows
+        if text is not None
+    )
+    if data.get("state") != "ready" or len(claims) < 2:
+        data.update(state="few_claims", one_liner="", plain="", what_to_try=(), read_first=())
+        claims = ()
+    return Card.model_validate(
+        data | {"paper_id": paper_id, "paper_version": version, "claims": claims}
+    )
 
 
 _MAX_TOKENS = 32
@@ -476,6 +596,151 @@ class Store:
             (json.dumps(list(ids)),),
         )
         return {row[0]: PaperText(*row) for row in rows}
+
+    def paper(self, paper_id: str) -> StoredPaper | None:
+        rows = self._query(
+            # As bytes: SQLite's error for text that is not UTF-8 quotes the stored value.
+            "SELECT CAST(id AS BLOB), version, CAST(source AS BLOB), CAST(title AS BLOB),"
+            " CAST(abstract AS BLOB), CAST(authors AS BLOB), CAST(published AS BLOB),"
+            " CAST(code_url AS BLOB) FROM papers WHERE id = ?",
+            (paper_id,),
+        )
+        if not rows:
+            return None
+        # Raise outside the except block, as elsewhere: the error holds text from the file.
+        try:
+            return _stored_paper(rows[0])
+        except (AttributeError, TypeError, ValueError, RecursionError):
+            pass
+        raise StoreError(f"The database at {self._path} holds a damaged paper record.")
+
+    def save_text(
+        self,
+        paper_id: str,
+        version: int,
+        kind: str,
+        sentences: Sequence[Sentence],
+        *,
+        at: datetime,
+    ) -> None:
+        """Replace the paper's text and sentences."""
+        with self._transaction():
+            self._db.execute("DELETE FROM sentences WHERE paper_id = ?", (paper_id,))
+            self._db.execute(
+                "INSERT OR REPLACE INTO full_texts (paper_id, version, kind, splitter, fetched_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (paper_id, version, kind, SPLITTER, _timestamp(at)),
+            )
+            self._db.executemany(
+                "INSERT INTO sentences (paper_id, sid, section, text, anchor, top)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                [(paper_id, *sentence) for sentence in sentences],
+            )
+
+    def text(self, paper_id: str) -> StoredText | None:
+        rows = self._query(
+            # One query, so that no writer can come between the text and its sentences.
+            # By rowid: as text, s10 would sort before s2.
+            "SELECT f.version, CAST(f.kind AS BLOB), f.splitter, CAST(f.fetched_at AS BLOB),"
+            " CAST(s.sid AS BLOB), CAST(s.section AS BLOB), CAST(s.text AS BLOB),"
+            " CAST(s.anchor AS BLOB), CAST(s.top AS BLOB)"
+            " FROM full_texts AS f LEFT JOIN sentences AS s ON s.paper_id = f.paper_id"
+            " WHERE f.paper_id = ? ORDER BY s.rowid",
+            (paper_id,),
+        )
+        if not rows:
+            return None
+        # Raise outside the except block, as in paper.
+        try:
+            return _stored_text(rows)
+        except (AttributeError, TypeError, ValueError):
+            pass
+        raise StoreError(f"The database at {self._path} holds a damaged text record.")
+
+    def save_card(
+        self,
+        card: Card,
+        claims: Sequence[ClaimRow],
+        *,
+        profile: str,
+        written_by: Literal["key", "agent"],
+    ) -> None:
+        """Replace the earlier card of this paper, profile and writer.
+
+        The claims are taken from claims, dropped ones too, never from card.claims.
+        """
+        with self._transaction():
+            self._db.execute(
+                "DELETE FROM cards WHERE paper_id = ? AND profile = ? AND written_by = ?",
+                (card.paper_id, profile, written_by),
+            )
+            card_id = self._db.execute(
+                "INSERT INTO cards (paper_id, profile, json, model, written_by, created_at,"
+                " paper_version) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    card.paper_id,
+                    profile,
+                    # Without the claims: the claims table is the only place they are read from.
+                    card.model_dump_json(exclude={"claims"}),
+                    card.model,
+                    written_by,
+                    _timestamp(card.made_at),
+                    card.paper_version,
+                ),
+            ).lastrowid
+            self._db.executemany(
+                "INSERT INTO claims (card_id, idx, text, sid, quote, section, sentence, anchor,"
+                " verified, reason, verified_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (
+                        card_id,
+                        idx,
+                        c.text,
+                        c.sid,
+                        c.quote,
+                        c.section,
+                        c.sentence,
+                        c.anchor,
+                        c.problem is None,
+                        c.problem,
+                        written_by if c.problem is None else None,
+                    )
+                    for idx, c in enumerate(claims)
+                ],
+            )
+
+    def card(self, paper_id: str, profile: str) -> Card | None:
+        """The newest card, with its checked claims only. The only reader of claims."""
+        rows = self._query(
+            # One query, so that a card being replaced is never read half.
+            "SELECT CAST(c.json AS BLOB), c.paper_version, CAST(claims.text AS BLOB),"
+            " CAST(claims.sid AS BLOB), CAST(claims.section AS BLOB),"
+            " CAST(claims.sentence AS BLOB), CAST(claims.anchor AS BLOB),"
+            " CAST(claims.verified_by AS BLOB)"
+            " FROM (SELECT id, json, paper_version FROM cards WHERE paper_id = ? AND profile = ?"
+            " ORDER BY created_at DESC, id DESC LIMIT 1) AS c"
+            " LEFT JOIN claims ON claims.card_id = c.id AND claims.verified = 1"
+            " AND claims.verified_by IS NOT NULL AND claims.sentence != ''"
+            " ORDER BY claims.idx",
+            (paper_id, profile),
+        )
+        if not rows:
+            return None
+        # Raise outside the except block, as in paper.
+        try:
+            return _card(paper_id, rows)
+        except (AttributeError, TypeError, ValueError, RecursionError):
+            pass
+        raise StoreError(f"The database at {self._path} holds a damaged card record.")
+
+    def run_cost(self, run_id: str) -> RunCost:
+        """What a run's model calls cost."""
+        [(calls, usd, unpriced)] = self._query(
+            "SELECT COUNT(*), TOTAL(cost_usd), COUNT(*) - COUNT(cost_usd) FROM usage"
+            " WHERE run_id = ?",
+            (run_id,),
+        )
+        return RunCost(calls=calls, usd=usd, unpriced_calls=unpriced)
 
     def profile_refs(self) -> set[str]:
         """Every profile ref the database holds."""
@@ -724,6 +989,10 @@ class Store:
                 " code_url = ?, fetched_at = ? WHERE id = ?",
                 (*incoming, _timestamp(at), paper.id),
             )
+            if stored[0] != paper.version:
+                # The cached text is the old version's. Cards stay: history keeps them.
+                self._db.execute("DELETE FROM full_texts WHERE paper_id = ?", (paper.id,))
+                self._db.execute("DELETE FROM sentences WHERE paper_id = ?", (paper.id,))
             if stored[2:4] != (paper.title, paper.abstract):
                 self._db.execute("DELETE FROM embeddings WHERE paper_id = ?", (paper.id,))
             updated += 1
