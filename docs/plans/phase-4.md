@@ -99,15 +99,15 @@ Create `src/delta_radar/cards/{__init__,sentences}.py`, `tests/test_sentences.py
 ```python
 SPLITTER = 1            # raise it whenever split() or number() can answer differently
 
-class Sentence(NamedTuple): sid: str; section: str; text: str; anchor: str | None
+class Sentence(NamedTuple): sid: str; section: str; text: str; anchor: str | None; top: str  # level 1 title
 
 def split(text: str) -> list[str]: ...
 def number(abstract: str, sections: Sequence[Section]) -> list[Sentence]: ...
 def select(sentences: Sequence[Sentence], limit: int) -> list[Sentence]: ...
 ```
-- **`split`:** an end is `.`, `!` or `?`, then closing quotes or brackets, then a space, then an uppercase letter, a digit or an opening quote or bracket. Not an end: after a listed abbreviation (`e.g.`, `i.e.`, `et al.`, `Fig.`, `Eq.`, `Sec.`, `Tab.`, `Ref.`, `vs.`, `cf.`, `resp.`, `approx.`, `w.r.t.`, `No.`, `Dr.`), after a single letter, or inside an open round bracket that closes within 300 characters. A piece under 15 characters joins the one before it. Scan once from left to right, with no nested quantifiers.
+- **`split`:** an end is `.`, `!` or `?`, then closing quotes or brackets, then a space, then an uppercase letter, a digit or an opening quote or bracket. Not an end: after a listed abbreviation, whatever its case (`e.g.`, `i.e.`, `al.`, `Fig.`, `Figs.`, `Eq.`, `Eqs.`, `Eqn.`, `Eqns.`, `Sec.`, `Secs.`, `Sect.`, `Sects.`, `Tab.`, `Tabs.`, `Ref.`, `Refs.`, `Alg.`, `Algs.`, `Thm.`, `Prop.`, `Lem.`, `Cor.`, `Def.`, `App.`, `Ch.`, `Vol.`, `pp.`, `etc.`, `vs.`, `cf.`, `ca.`, `resp.`, `approx.`, `avg.`, `max.`, `min.`, `std.`, `incl.`, `viz.`, `w.r.t.`, `No.`, `St.`, `Dr.`, `Prof.`, `Mr.`, `Mrs.`, `Ms.`; too many only joins two sentences, too few cuts off a condition), after a single letter, or inside an open round bracket that closes within 300 characters. A piece under 15 characters joins the one before it. Scan once from left to right, with no nested quantifiers.
 - **IDs** `s<section>.<subsection>.<n>`, the form PROMPTS uses. Section 0 is the abstract, always from our stored metadata. Then 1, 2, 3… for each level 1 section in order; subsection 0 is the text before the first subsection; `n` starts at 1. For most papers `s4.1.3` is in §4.1, but views print the section's own title and never the ID.
-- **`select`:** what fits in `limit` characters, counted as prompt lines, returned in document order. Sentences under 4 words or over 600 characters are left out. Rank by the title of the section, or of its level 1 section: abstract; results (`result`, `experiment`, `evaluation`, `ablation`, `finding`, `performance`); method (`method`, `approach`, `model`, `architecture`, `algorithm`, `training`, `implementation`); then conclusion, discussion, limitations, introduction; then the rest; last related work, background, appendix, acknowledgements. First pass: the abstract, results up to 45% of the limit, method up to 35%. Second pass: fill up in rank order.
+- **`select`:** what fits in `limit` characters, counted as prompt lines, returned in document order. Sentences under 4 words or over 600 characters are left out, and so are pieces outside the abstract that don't end in `.`, `!` or `?` (before any closing quotes or brackets). Rank by the title of the section, or of its level 1 section (`top`) if its own says nothing; a level 1 title in the last group overrides the own title. The last group's words are checked first: abstract; results (`result`, `experiment`, `evaluation`, `ablation`, `finding`, `performance`); method (`method`, `approach`, `model`, `architecture`, `algorithm`, `training`, `implementation`); then conclusion, discussion, limitations, introduction; then the rest; last related work, background, appendix, acknowledgements. First pass: the abstract, results up to 45% of the limit, method up to 35%. Second pass: fill up in rank order.
 
 **Stable means:** the same input gives the same IDs, and a change in one section changes no other section's IDs. It can't mean "the same IDs from HTML and from PDF", which CLAUDE.md asks for: the texts differ. It isn't needed either, because a card keeps its own copy of each sentence (4.2b).
 
@@ -122,6 +122,7 @@ CREATE TABLE full_texts (paper_id TEXT PRIMARY KEY REFERENCES papers(id) ON DELE
   version INTEGER NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('html','pdf','none')),
   splitter INTEGER NOT NULL, fetched_at TEXT NOT NULL)
 ALTER TABLE sentences ADD COLUMN anchor TEXT
+ALTER TABLE sentences ADD COLUMN top TEXT NOT NULL DEFAULT ''
 ALTER TABLE cards ADD COLUMN paper_version INTEGER NOT NULL DEFAULT 1
 ALTER TABLE claims ADD COLUMN section TEXT NOT NULL DEFAULT ''
 ALTER TABLE claims ADD COLUMN sentence TEXT NOT NULL DEFAULT ''
