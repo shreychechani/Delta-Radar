@@ -244,7 +244,7 @@ class RadarConfig(BaseModel):
     """A user can ask for fewer, never more."""
     min_score: Literal[1, 2] = 2
     """The model's score."""
-    basic_min_score: _Share = 0.50
+    basic_min_score: _Share = 0.60
     """The local score."""
 
 

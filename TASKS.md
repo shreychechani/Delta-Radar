@@ -54,7 +54,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] 3.4a Full-text search over history (FTS5, migration 4) — done (reviewer APPROVE, findings fixed; security gate green)
 - [x] 3.4b `dradar history`, `find`, `useful`, `skip` — done (model why-lines labelled in history; reviewer findings fixed; security gate green)
 - [x] 3.5 No-leak and audit-hook tests over whole radar runs — done; no leak or credential access found; ARCHITECTURE §3 updated (reviewer APPROVE; security gate green)
-- [ ] 3.6 Set the cut-offs on real papers; prove the acceptance list (needs 2.6)
+- [x] 3.6 Set the cut-offs on real papers; prove the acceptance list — done on 15,530 real papers from the last 30 days, 6 profiles (the five repos of 2.6 and this one; seed papers added to three): work range 0.67 to 0.79, seed range 0.72 to 0.86, basic_min_score 0.60 (median 3 per profile per week; at 0.55 it was 4.5). Cached run 2.5 to 2.7 s; a quiet run prints the empty state; find works on why-line words. Basic picks are uneven: one very active profile has up to 30 papers a week over the cut-off, and some picks match on one broad technique only. Gate A is the real test. (reviewer APPROVE; security gate green)
 
 ## Later phases
 See `docs/BUILD_PLAN.md`. The architect adds each phase's tasks here when its plan is approved.

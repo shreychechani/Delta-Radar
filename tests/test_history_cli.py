@@ -13,6 +13,7 @@ from fake_net import FakeNet, install
 from typer.testing import CliRunner, Result
 
 from delta_radar import cli, ingest
+from delta_radar.match.candidates import WORK_RANGE
 from delta_radar.profile.model import Profile, create_profile, register
 from delta_radar.sources.base import Paper
 from delta_radar.store import Run, Shown, Store
@@ -365,10 +366,14 @@ def test_shown_in_more_than_one_profile(
 class _Embedder:
     """The notes point one way, papers only partly that way, and all papers the same way."""
 
+    # Three quarters up the range: close enough to be picked, with room to rise.
+    CLOSE = WORK_RANGE[0] + 0.75 * (WORK_RANGE[1] - WORK_RANGE[0])
+
     def embed(self, texts: Sequence[str]) -> np.ndarray:
         rows = np.zeros((len(texts), 384), np.float32)
         for row, text in zip(rows, texts, strict=True):
-            row[:2] = (0.8, 0.6) if "abstract" in text else (1.0, 0.0)
+            paper = (self.CLOSE, (1 - self.CLOSE**2) ** 0.5)
+            row[:2] = paper if "abstract" in text else (1.0, 0.0)
         return rows
 
 

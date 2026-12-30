@@ -487,7 +487,7 @@ def test_match_and_radar_defaults():
         "cadence": "weekly",
         "max_picks": 3,
         "min_score": 2,
-        "basic_min_score": 0.50,
+        "basic_min_score": 0.60,
     }
 
 

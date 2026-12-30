@@ -21,8 +21,8 @@ from delta_radar.taxonomy.idf import PaperCounts
 from delta_radar.taxonomy.loader import Taxonomy
 
 # Cosine -> 0..1. Fixed ranges, not ranks, so that a week can be quiet.
-WORK_RANGE = (0.55, 0.80)
-SEED_RANGE = (0.65, 0.88)
+WORK_RANGE = (0.67, 0.79)
+SEED_RANGE = (0.72, 0.86)
 _MAX_BOOST = 0.15
 _MAX_MATCHED = 4
 _RECENT_DAYS = 30
