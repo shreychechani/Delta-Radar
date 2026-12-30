@@ -87,7 +87,7 @@ The version is in the call (ARCHITECTURE §8 has only the ID), so that text and 
 
 - URL: `https://arxiv.org/html/<id>v<version>`, through `base.get_capped` (no redirects, at most 10 MB) with the ID checked by `seed_id`.
 - **Host and pace:** `arxiv.org/robots.txt` allows `/html` and `/pdf` for everyone with a 15-second delay, while `export.arxiv.org/robots.txt` disallows everything. So full text comes from `arxiv.org`, inside the same `limiter.slot()`, followed by `back_off(15)`. The model works during the pause, so little of it is felt. (D8)
-- 200: `parse_html`; `()` gives None. 404, 410 or a redirect: None. 403: `SourceError`, never a retry (arXiv treats continued requests after a 403 as an attack, https://info.arxiv.org/help/robots.html). 429, 5xx or no answer: one more try after 10 s or `Retry-After`, then `SourceError`. Too large: None.
+- 200: `parse_html`; `()` gives None. 404, 410 or a redirect: None. 403: `SourceError`, never a retry (arXiv treats continued requests after a 403 as an attack, https://info.arxiv.org/help/robots.html). 429, 5xx or no answer: one more try after 15 s (robots.txt delay) or `Retry-After`, then `SourceError`. Too large: None.
 
 `FakeNet` gains `pages: dict[str, bytes]` (path → body, else 404) for host `arxiv.org`.
 
@@ -297,7 +297,7 @@ class RadarResult(BaseModel):   # gains
 - **The run is saved first, then the cards are made,** so a stopped or failed card loses no ranking. The saved `picks` hold no card; cards live in their own tables and are joined when the result is built, also for a repeated result.
 - Per pick, in order: text, card, check, then the next one, so the 15-second pause falls while the model works. Progress label: `Reading papers`.
 - `terms`: the pick's `matched` names that are in `facts(view).techniques`, else the 5 strongest of those.
-- **`LLMError` or `SourceError` while making a card:** the picks are shown with their abstracts, no more cards are tried in this command, and one warning says `Cards are missing: <message> Run the same command to try again.` Exit 0: the ranking is good. The next run on that day shows the same picks and makes only the missing cards.
+- **`LLMError` or `SourceError` while making a card:** the picks are shown with their abstracts, no more cards are tried in this command, and one warning says `Cards are missing: <message> Run the same command to try again.` Exit 0: the ranking is good. The next run on that day shows the same picks and makes only the missing cards. (Do not add "run the same command" after an HTTP 403: arXiv asks us to stay away for longer.)
 - `--no-fetch` passes `fetch=False`. Basic and agent mode never reach this code.
 
 **Tests:** three picks, three cards, 1 + 3 × 2 model calls; a repeated run makes none; a failure on the second card keeps the first, and the next run makes only the other two; Ctrl-C during a card leaves the run saved; the saved picks hold no card; `--basic` in key mode sends nothing to `arxiv.org`; `cost` adds up the run's calls.

@@ -59,7 +59,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 ## Phase 4 — Verified cards
 - [x] Plan `docs/plans/phase-4.md` — approved under the owner's standing go-ahead; Shrey has not read it (choices set to the recommended options). Build in the order below.
 - [x] 4.1a `sources/arxiv_html.py`: an arXiv HTML page to sections — done (reviewer findings fixed; security gate green): fixture recorded from arXiv 2612.47105v1 (CC BY 4.0); it has no `ltx_equation`, `ltx_equationgroup` or `ltx_ERROR`, so those class names are still unchecked.
-- [ ] 4.1b `full_text` in the source protocol and in `ArxivSource` — todo
+- [x] 4.1b `full_text` in the source protocol and in `ArxivSource` — done : HTML only, the PDF fallback is 4.1c; tested with a mock transport, no real request. (reviewer APPROVE; security gate green)
 - [ ] 4.2a `cards/sentences.py`: split, number, select — todo
 - [ ] 4.2b Migration 5; saving texts, cards and claims — todo
 - [ ] 4.4a `cards/verify.py`, local half: quote and number checks — todo

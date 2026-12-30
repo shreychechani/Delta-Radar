@@ -1,7 +1,8 @@
-"""arXiv through its API: queries, paging, parsing and retries.
+"""arXiv: queries through its API, and the full text of a paper from its HTML page.
 
-The API is https://info.arxiv.org/help/api/user-manual.html. Everything in an answer
-is untrusted text.
+The API is https://info.arxiv.org/help/api/user-manual.html; arXiv's rules for robots
+are at https://info.arxiv.org/help/robots.html. Everything in an answer is untrusted
+text.
 """
 
 import io
@@ -17,11 +18,14 @@ import httpx2
 
 from delta_radar.config import is_category
 from delta_radar.sources import base
-from delta_radar.sources.base import Paper, SourceError, find_code_url
+from delta_radar.sources.arxiv_html import parse_html
+from delta_radar.sources.base import FullText, Paper, SourceError, find_code_url
 from delta_radar.sources.limiter import RateLimiter
 from delta_radar.store import default_db_path
 
 API_URL = "https://export.arxiv.org/api/query"
+# Not the export host: its robots.txt disallows everything.
+HTML_URL = "https://arxiv.org/html/"
 PAGE_SIZE = 1000  # arXiv allows 2,000; smaller pages answer faster
 MAX_RESULTS = 30_000  # arXiv's cap per query
 
@@ -31,6 +35,8 @@ _IDS_PER_REQUEST = 100
 _WAITS = (10, 30, 60)  # before tries 2, 3 and 4
 _MAX_RETRY_AFTER = 120
 _MAX_BYTES = 50_000_000  # of one unpacked answer
+_MAX_PAGE_BYTES = 10_000_000  # of one unpacked full-text page
+_PAGE_PAUSE = 15  # seconds: the delay arxiv.org/robots.txt asks for after /html
 
 _ID = re.compile(
     r"(?:arXiv:|https?://(?:(?:www|export)\.)?arxiv\.org/(?:abs|pdf)/)?"
@@ -83,6 +89,7 @@ _NOT_ACCEPTED = "arXiv did not accept the request."
 _UNREADABLE = "arXiv sent an answer delta-radar could not read. Try again later."
 _RATE_LIMITED = "arXiv is rate-limiting. Wait a few minutes and run the command again."
 _UNREACHABLE = "Could not reach arXiv. Check your connection and run the command again."
+_FORBIDDEN = "arXiv refused to give the full text (HTTP 403). Try again much later."
 _TOO_MANY = "That is too many papers for one arXiv request. Use fewer days or categories."
 
 _log = logging.getLogger(__name__)
@@ -239,6 +246,35 @@ def _try_once(client: httpx2.Client, params: dict[str, str], start: int) -> Feed
     return page
 
 
+def _try_page(client: httpx2.Client, url: str) -> bytes | _Retry | None:
+    """One full-text page: its bytes, or None if there is none to read."""
+    try:
+        answer = base.get_capped(client, url, {}, _MAX_PAGE_BYTES)
+    except base.TooLarge:
+        return None
+    except httpx2.TransportError:
+        return _Retry(_UNREACHABLE)
+    except httpx2.DecodingError:
+        return _Retry(_UNREADABLE)
+    status = answer.status
+    if status == 200:
+        return answer.body
+    if status in (404, 410) or 300 <= status < 400:
+        return None
+    if status == 403:  # never again: arXiv treats requests after a 403 as an attack
+        raise SourceError(_FORBIDDEN)
+    if status == 429 or 500 <= status < 600:
+        limited = status in (429, 503)
+        message = _RATE_LIMITED if limited else f"arXiv returned HTTP {status}. Try again later."
+        return _Retry(message, limited, _retry_after(answer.headers))
+    raise SourceError(f"arXiv returned HTTP {status}.")
+
+
+def _retrying(rate_limited: bool, seconds: float) -> None:
+    reason = "is rate-limiting" if rate_limited else "did not answer"
+    _log.warning("arXiv %s; retrying in %d s", reason, seconds)
+
+
 def _stamp(moment: datetime) -> str:
     return moment.strftime("%Y%m%d%H%M")
 
@@ -313,6 +349,36 @@ class ArxivSource:
                 page = self._request(client, params, 0)
                 yield from (paper for paper in page.papers if paper.id in batch)
 
+    def full_text(self, paper_id: str, version: int) -> FullText | None:
+        """The text of one version from its HTML page, or None if there is none to read.
+
+        The ID must be as seed_id returns it.
+        """
+        if seed_id(paper_id) != paper_id or not 1 <= version <= 9999:
+            raise ValueError("use an arXiv ID such as 2106.09685 and its version number")
+        with self._open() as client:
+            body = self._page(client, f"{HTML_URL}{paper_id}v{version}")
+        sections = () if body is None else parse_html(body)
+        if not sections:
+            return None
+        return FullText(paper_id=paper_id, version=version, kind="html", sections=sections)
+
+    def _page(self, client: httpx2.Client, url: str) -> bytes | None:
+        """A full-text page, in up to 2 tries, each holding the limiter."""
+        for last in (False, True):
+            with self._limiter.slot():
+                pause = _PAGE_PAUSE  # covers the 10 s wait; only Retry-After can add to it
+                try:
+                    result = _try_page(client, url)
+                    if not isinstance(result, _Retry):
+                        return result
+                    pause = max(pause, result.retry_after)
+                    if not last:
+                        _retrying(result.rate_limited, pause)
+                finally:  # also after a refusal
+                    self._limiter.back_off(pause)
+        raise SourceError(result.message)
+
     def _open(self) -> AbstractContextManager[httpx2.Client]:
         return base.make_client() if self._client is None else nullcontext(self._client)
 
@@ -354,6 +420,5 @@ class ArxivSource:
                 # The limiter does the waiting, so other processes wait too.
                 seconds = max(wait, result.retry_after)
                 self._limiter.back_off(seconds)
-                reason = "is rate-limiting" if result.rate_limited else "did not answer"
-                _log.warning("arXiv %s; retrying in %d s", reason, seconds)
+                _retrying(result.rate_limited, seconds)
         raise SourceError(result.message)

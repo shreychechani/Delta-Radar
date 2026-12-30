@@ -49,6 +49,7 @@ class FakeNet:
         self.unknown: set[str] = set()  # IDs arXiv has no paper for
         self.files: dict[str, bytes] = {}  # model files served by name
         self.ollama: list[str] = []  # models of this machine's Ollama
+        self.pages: dict[str, bytes] = {}  # arxiv.org full text by path; any other is a 404
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
@@ -75,6 +76,9 @@ class FakeNet:
             listed = category[0] if category else "cs.LG"
             entry = _entry(paper_id(day), f"Paper of {day}", day, listed)
             return httpx2.Response(200, content=_feed(entry))
+        if request.url.host == "arxiv.org":
+            body = self.pages.get(request.url.path)
+            return httpx2.Response(404) if body is None else httpx2.Response(200, content=body)
         if request.url.path == "/api/daily_papers":
             if self.hf_down:
                 return httpx2.Response(500)

@@ -189,6 +189,13 @@ class Source(Protocol):
 
     def search(self, query: str, window: tuple[date, date], limit: int) -> Iterator[Paper]: ...
 
+    def full_text(self, paper_id: str, version: int) -> FullText | None:
+        """The text of one version of a paper.
+
+        None: this source has no readable text of it. SourceError: it could not be asked.
+        """
+        ...
+
 
 def make_client(*, follow_redirects: bool = False) -> httpx2.Client:
     """The one HTTP client for sources. Call it as base.make_client so tests can patch it."""

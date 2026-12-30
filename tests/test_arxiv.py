@@ -15,7 +15,8 @@ from hypothesis import strategies as st
 
 from delta_radar.sources import arxiv, base
 from delta_radar.sources.arxiv import ArxivSource, parse_feed, seed_id, split_id
-from delta_radar.sources.base import Source, SourceError, load_source
+from delta_radar.sources.arxiv_html import parse_html
+from delta_radar.sources.base import FullText, Source, SourceError, load_source
 from delta_radar.sources.limiter import RateLimiter
 
 FIXTURES = Path(__file__).parent / "fixtures" / "arxiv"
@@ -785,4 +786,147 @@ def test_by_ids_refuses(bad):
     server = Server(ok(feed()))
     with pytest.raises(ValueError):  # noqa: PT011
         list(source(server).by_ids(["1706.03762", bad]))
+    assert not server.requests
+
+
+# --- full_text ---
+
+PAGE = (FIXTURES / "paper.html").read_bytes()
+NO_TEXT = "arXiv refused to give the full text (HTTP 403). Try again much later."
+
+
+def page(server: Callable[[httpx2.Request], httpx2.Response], limiter: RateLimiter | None = None):
+    return source(server, limiter).full_text("2612.47105", 1)
+
+
+def test_full_text_of_a_good_page_takes_one_request():
+    server, limiter = Server(ok(PAGE)), SpyLimiter()
+
+    found = page(server, limiter)
+
+    assert found == FullText(
+        paper_id="2612.47105", version=1, kind="html", sections=parse_html(PAGE)
+    )
+    assert [str(r.url) for r in server.requests] == ["https://arxiv.org/html/2612.47105v1"]
+    assert (limiter.slots, limiter.back_offs) == (1, [15])
+
+
+def test_full_text_of_an_old_id_and_another_version():
+    server = Server(ok(PAGE))
+    found = source(server).full_text("hep-th/9901001", 3)
+    assert found
+    assert (found.paper_id, found.version) == ("hep-th/9901001", 3)
+    assert str(server.requests[0].url) == "https://arxiv.org/html/hep-th/9901001v3"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx2.Response(404),
+        httpx2.Response(410),
+        httpx2.Response(301, headers={"Location": "https://arxiv.org/abs/2612.47105"}),
+        httpx2.Response(302, headers={"Location": "https://example.org/"}),
+        ok(b"<html><body>No HTML for this paper.</body></html>"),
+    ],
+)
+def test_full_text_that_is_not_there(answer):
+    server, limiter = Server(answer), SpyLimiter()
+    assert page(server, limiter) is None
+    assert len(server.requests) == 1
+    assert limiter.back_offs == [15]
+
+
+def test_a_full_text_page_over_the_size_limit_is_none(monkeypatch):
+    monkeypatch.setattr(arxiv, "_MAX_PAGE_BYTES", len(PAGE) - 1)
+    server, limiter = Server(ok(PAGE)), SpyLimiter()
+    assert page(server, limiter) is None
+    assert len(server.requests) == 1
+    assert limiter.back_offs == [15]
+
+
+@pytest.mark.parametrize("status", [403, 400])
+def test_full_text_stops_at_once(status):
+    server, limiter = Server(httpx2.Response(status, content=b"secret /path")), SpyLimiter()
+    with pytest.raises(SourceError) as raised:
+        page(server, limiter)
+    expected = NO_TEXT if status == 403 else f"arXiv returned HTTP {status}."
+    assert str(raised.value) == expected
+    assert raised.value.__context__ is None
+    assert len(server.requests) == 1
+    assert limiter.back_offs == [15]
+
+
+@pytest.mark.parametrize(
+    ("answer", "message"),
+    [
+        (httpx2.Response(429), RATE_LIMITED),
+        (httpx2.Response(503), RATE_LIMITED),
+        (httpx2.Response(500), "arXiv returned HTTP 500. Try again later."),
+        (httpx2.ConnectError("secret /path"), UNREACHABLE),
+        (httpx2.ReadTimeout("secret /path"), UNREACHABLE),
+        (httpx2.DecodingError("secret /path"), UNREADABLE),
+    ],
+)
+def test_full_text_tries_once_more(answer, message):
+    server, limiter = Server(answer), SpyLimiter()
+    with pytest.raises(SourceError) as raised:
+        page(server, limiter)
+    assert str(raised.value) == message
+    assert raised.value.__context__ is None
+    assert len(server.requests) == limiter.slots == 2
+    assert limiter.back_offs == [15, 15]
+
+
+def test_full_text_second_try_can_succeed():
+    server = Server(httpx2.Response(502), ok(PAGE))
+    assert page(server)
+    assert len(server.requests) == 2
+
+
+@pytest.mark.parametrize(("retry_after", "wait"), [("45", 45), ("9999", 120), ("1", 15)])
+def test_full_text_keeps_retry_after(retry_after, wait):
+    server = Server(httpx2.Response(429, headers={"Retry-After": retry_after}))
+    limiter = SpyLimiter()
+    with pytest.raises(SourceError):
+        page(server, limiter)
+    assert limiter.back_offs == [wait, wait]
+
+
+def test_the_pause_is_15_s_after_full_text_and_3_s_after_the_api(tmp_path):
+    now = [1000.0]
+    slept: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        now[0] += seconds
+
+    limiter = RateLimiter(tmp_path / "limit.db", 3.0, clock=lambda: now[0], sleep=sleep)
+    server = Server(ok(PAGE), ok(feed()), ok(feed()))
+    src = source(server, limiter)
+
+    src.full_text("2612.47105", 1)
+    fetch(src)
+    fetch(src)
+
+    assert slept == [0, 15, 3]
+
+
+@pytest.mark.parametrize(
+    ("paper_id", "version"),
+    [
+        ("2612.47105v1", 1),
+        ("arXiv:2612.47105", 1),
+        ("math.GT/0309136", 1),
+        ("2612.47105/../../abs", 1),
+        ("2612.47105?x=1", 1),
+        ("", 1),
+        ("2612.47105", 0),
+        ("2612.47105", -1),
+        ("2612.47105", 10_000),
+    ],
+)
+def test_full_text_refuses(paper_id, version):
+    server = Server(ok(PAGE))
+    with pytest.raises(ValueError):  # noqa: PT011
+        source(server).full_text(paper_id, version)
     assert not server.requests
