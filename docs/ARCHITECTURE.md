@@ -59,7 +59,7 @@ delta-radar/
 ## 3. What leaves the machine (allowlist, enforced by `tests/test_no_leak.py`)
 | Destination | Allowed fields |
 |---|---|
-| arXiv, Hugging Face, Semantic Scholar | category names, search queries generated from the user's idea text or profile terms (in agent mode written by the host model, validated and left unchanged by `redact.py`), paper IDs, dates and page numbers |
+| arXiv, Hugging Face, Semantic Scholar | category names, search queries generated from the user's idea text or profile terms (in agent mode written by the host model, validated and left unchanged by `redact.py`), paper IDs, dates and page numbers; for arXiv full text, only the paper ID and version number in the address of its page on `arxiv.org` |
 | Hugging Face (model download, once) | the fixed, pinned addresses of the model files; nothing else |
 | The user's chosen LLM provider (key mode) | profile technique terms, the user's own notes/focus text, seed paper titles, the idea text, the redacted question, paper text |
 | The same provider (added by the model SDKs) | client metadata headers (`User-Agent`, `X-Stainless-*`: OS, CPU architecture, runtime and SDK versions, timeout, retry count); no user or project data |
@@ -136,7 +136,10 @@ class Source(Protocol):
     rate_limit_seconds: float                                    # arXiv: 3.0
     def fetch_new(self, since: datetime, until: datetime, categories: Sequence[str]) -> Iterator[Paper]: ...
     def search(self, query: str, window: tuple[date, date], limit: int) -> Iterator[Paper]: ...
+    def full_text(self, paper_id: str, version: int) -> FullText | None: ...
 ```
-`fetch_new` returns papers first submitted between `since` and `until` (both with a time zone); it ignores categories it doesn't know and may return a paper twice (the store removes duplicates). `full_text(paper_id) -> FullText | None` (cached locally, personal use only) joins the protocol in task 4.1.
+`fetch_new` returns papers first submitted between `since` and `until` (both with a time zone); it ignores categories it doesn't know and may return a paper twice (the store removes duplicates). `full_text` returns the text of one version of a paper (the version is in the call so that text and stored version can't drift apart): `None` means the source has no readable text of it, `SourceError` that it could not be asked. The text is kept only in the local cache, for the user's own use.
+
+arXiv full text comes from `https://arxiv.org/html/<id>v<version>` (no query, no redirects, at most 10 MB), not from the API host, whose robots.txt disallows everything. It uses the same limiter as the API, with a 15 s pause after each page (arxiv.org/robots.txt). 404, 410, a redirect or an unusable page give `None`; 403 is never retried; 429, 5xx or no answer get one more try.
 
 Third parties can ship a source as a separate package, registered in the entry point group `delta_radar.sources`. It is loaded only if `sources` in config.toml names it, and a built-in name always wins.

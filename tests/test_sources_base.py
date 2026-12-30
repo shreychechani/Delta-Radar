@@ -293,9 +293,27 @@ class FakeSource:
     def search(self, query, window, limit):
         yield from ()
 
+    def full_text(self, paper_id, version):
+        return None
+
 
 class BuiltIn(FakeSource):
     name = "arxiv"
+
+
+class NoFullText:
+    name = "old"
+    rate_limit_seconds = 1.0
+
+    def fetch_new(self, since, until, categories):
+        yield from ()
+
+    def search(self, query, window, limit):
+        yield from ()
+
+
+def test_a_source_must_offer_full_text():
+    assert not isinstance(NoFullText(), Source)
 
 
 class NotASource:
