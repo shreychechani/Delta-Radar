@@ -235,6 +235,11 @@ def test_whole_radar_runs_send_nothing_private(tmp_path: Path, monkeypatch: pyte
     assert "trusted_authors: []" in text
     profile.write_text(text.replace("trusted_authors: []", f'trusted_authors: ["{TRUSTED}"]'))
 
+    # The sample's scores must not depend on where the default cut-off was last set.
+    config = Path.home() / ".config/delta/config.toml"
+    cut = "[radar]\nbasic_min_score = 0.5\n"
+    config.write_text(config.read_text() + cut)
+
     # Basic mode: arXiv and Hugging Face only.
     before = len(net.requests)
     basic = json.loads(dradar("radar", "--basic", "--json"))["results"][0]
@@ -249,8 +254,7 @@ def test_whole_radar_runs_send_nothing_private(tmp_path: Path, monkeypatch: pyte
     dradar("useful", basic["picks"][0]["paper_id"])
 
     # Key mode: exactly one more host, the provider.
-    config = Path.home() / ".config/delta/config.toml"
-    config.write_text('mode = "key"\n[llm]\nprovider = "anthropic"\n')
+    config.write_text('mode = "key"\n[llm]\nprovider = "anthropic"\n' + cut)
     asked = install_model(monkeypatch)
     key = f"{CANARY}-ANTHROPIC_API_KEY"
     monkeypatch.setenv("ANTHROPIC_API_KEY", key)
