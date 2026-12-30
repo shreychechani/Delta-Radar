@@ -4,6 +4,7 @@ Pure. The text is untrusted paper text and stays data. IDs are stable for the sa
 input, and a change in one section changes no other section's IDs.
 """
 
+import re
 from collections.abc import Sequence
 from typing import NamedTuple
 
@@ -64,6 +65,9 @@ _ABBREVIATIONS = tuple(
         "ms.",
     ]
 )
+# One pattern, not a loop: a megabyte of text has hundreds of thousands of dots to ask about.
+_ABBREVIATION = re.compile(rf"(?<![^\W_])(?:{'|'.join(map(re.escape, _ABBREVIATIONS))})\Z", re.I)
+_LONGEST = max(map(len, _ABBREVIATIONS))
 _CLOSERS = frozenset(")]}\"'\u201d\u2019\u00bb")
 _OPENERS = frozenset("([{\"'\u201c\u2018\u00ab")
 _MAX_BRACKET = 300
@@ -111,11 +115,8 @@ def _is_abbreviation(text: str, dot: int) -> bool:
         len(before) == 2 and (before[0].isalnum() or before[0] in "'\u2019")
     ):
         return True
-    for short in _ABBREVIATIONS:
-        start = dot + 1 - len(short)
-        if start >= 0 and text[start : dot + 1].casefold() == short:
-            return start == 0 or not text[start - 1].isalnum()
-    return False
+    # The lookbehind sees the character before pos, so a word's tail doesn't count.
+    return _ABBREVIATION.search(text, max(0, dot + 1 - _LONGEST), dot + 1) is not None
 
 
 def _ends_here(text: str, space: int) -> bool:
