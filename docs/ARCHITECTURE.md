@@ -24,7 +24,7 @@ delta-radar/
 │   ├─ yamlfile.py        YAML from files that may be hostile: values stay text, no aliases or repeated keys, 64 KB
 │   ├─ taxonomy/          techniques.yaml, loader.py (the list and phrase matching), idf.py
 │   ├─ profile/           repo_scan.py (deps/imports/configs/README; skips AI-app folders such as .claude, .codex, .gemini, .agents, .cursor), model.py (.delta/profile.yaml and scan.json, profiles.json), notes.py, seeds.py (arXiv IDs, BibTeX), build.py
-│   ├─ sources/           base.py (plugin protocol §8, code-link detection), limiter.py (one request at a time, across processes), arxiv.py (metadata, search, full_text: HTML→PDF fallback), hf_daily.py (votes and code links, a signal not a source), semantic_scholar.py (search + eval baseline)
+│   ├─ sources/           base.py (plugin protocol §8, code-link detection, the Section and FullText models), arxiv_html.py (an arXiv HTML page to sections; no network), limiter.py (one request at a time, across processes), arxiv.py (metadata, search, full_text: HTML→PDF fallback), hf_daily.py (votes and code links, a signal not a source), semantic_scholar.py (search + eval baseline)
 │   ├─ match/             candidates.py (no-LLM score), work.py (profile + store → candidates), rerank.py, threshold.py
 │   ├─ search/            expand.py (query expansion), collect.py, themes.py
 │   ├─ cards/             sentences.py, generate.py, verify.py   (full text comes from Source.full_text)

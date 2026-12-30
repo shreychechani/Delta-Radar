@@ -8,7 +8,7 @@ import unicodedata
 from collections.abc import Iterator, Mapping, Sequence
 from datetime import date, datetime
 from importlib.metadata import EntryPoint, entry_points
-from typing import Annotated, NamedTuple, Protocol, runtime_checkable
+from typing import Annotated, Literal, NamedTuple, Protocol, runtime_checkable
 
 import httpx2
 from pydantic import (
@@ -143,6 +143,34 @@ class PaperSignal(BaseModel):
     paper_id: PaperId
     upvotes: int = Field(ge=0, le=2**31)
     code_url: CodeUrl | None = None
+
+
+_Anchor = re.compile(r"[A-Za-z][A-Za-z0-9._-]{0,60}")
+
+
+def _anchor(value: str | None) -> str | None:
+    return value if value is not None and _Anchor.fullmatch(value) else None
+
+
+class Section(BaseModel):
+    """A part of a paper's full text. Untrusted, like every paper field."""
+
+    model_config = _MODEL
+
+    # as printed, such as "4.1 Results"
+    title: Annotated[_CleanStr, AfterValidator(lambda text: text[:200])]
+    level: Literal[1, 2]
+    anchor: Annotated[str | None, AfterValidator(_anchor)] = None  # the page's own id
+    paragraphs: Annotated[tuple[_CleanStr, ...], AfterValidator(_drop_empty)]  # one line each
+
+
+class FullText(BaseModel):
+    model_config = _MODEL
+
+    paper_id: PaperId
+    version: int = Field(ge=1, le=2**31)
+    kind: Literal["html", "pdf"]
+    sections: tuple[Section, ...]
 
 
 @runtime_checkable

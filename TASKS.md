@@ -56,6 +56,22 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] 3.5 No-leak and audit-hook tests over whole radar runs — done; no leak or credential access found; ARCHITECTURE §3 updated (reviewer APPROVE; security gate green)
 - [x] 3.6 Set the cut-offs on real papers; prove the acceptance list — done on 15,530 real papers from the last 30 days, 6 profiles (the five repos of 2.6 and this one; seed papers added to three): work range 0.67 to 0.79, seed range 0.72 to 0.86, basic_min_score 0.60 (median 3 per profile per week; at 0.55 it was 4.5). Cached run 2.5 to 2.7 s; a quiet run prints the empty state; find works on why-line words. Basic picks are uneven: one very active profile has up to 30 papers a week over the cut-off, and some picks match on one broad technique only. Gate A is the real test. (reviewer APPROVE; security gate green)
 
+## Phase 4 — Verified cards
+- [x] Plan `docs/plans/phase-4.md` — approved under the owner's standing go-ahead; Shrey has not read it (choices set to the recommended options). Build in the order below.
+- [x] 4.1a `sources/arxiv_html.py`: an arXiv HTML page to sections — done (reviewer findings fixed; security gate green): fixture recorded from arXiv 2612.47105v1 (CC BY 4.0); it has no `ltx_equation`, `ltx_equationgroup` or `ltx_ERROR`, so those class names are still unchecked.
+- [ ] 4.1b `full_text` in the source protocol and in `ArxivSource` — todo
+- [ ] 4.2a `cards/sentences.py`: split, number, select — todo
+- [ ] 4.2b Migration 5; saving texts, cards and claims — todo
+- [ ] 4.4a `cards/verify.py`, local half: quote and number checks — todo
+- [ ] 4.3 `prompts/card.txt`, `cards/generate.py` — todo
+- [ ] 4.4b `prompts/verify.txt`, the entailment call — todo
+- [ ] 4.4c `cards/build.py`: one card from start to finish — todo
+- [ ] 4.5a Cards in a radar run — todo
+- [ ] 4.5b Cards on the terminal and in the digest; cost line — todo
+- [ ] 4.5c `dradar paper <id>` — todo
+- [ ] 4.6 Privacy and poisoned-paper tests over whole runs — todo
+- [ ] 4.1c PDF fallback (needs a yes to `pypdf`) — todo
+
 ## Later phases
 See `docs/BUILD_PLAN.md`. The architect adds each phase's tasks here when its plan is approved.
 
