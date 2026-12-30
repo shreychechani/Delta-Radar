@@ -27,7 +27,7 @@ delta-radar/
 │   ├─ sources/           base.py (plugin protocol §8, code-link detection, the Section and FullText models), arxiv_html.py (an arXiv HTML page to sections; no network), limiter.py (one request at a time, across processes), arxiv.py (metadata, search, full_text: HTML→PDF fallback), hf_daily.py (votes and code links, a signal not a source), semantic_scholar.py (search + eval baseline)
 │   ├─ match/             candidates.py (no-LLM score), work.py (profile + store → candidates), rerank.py, threshold.py
 │   ├─ search/            expand.py (query expansion), collect.py, themes.py
-│   ├─ cards/             sentences.py, generate.py, verify.py   (full text comes from Source.full_text)
+│   ├─ cards/             sentences.py, generate.py, verify.py   (full text comes from Source.full_text; sentence IDs s<section>.<subsection>.<n>, 0 = abstract)
 │   ├─ briefing.py        weekly briefing from verified claims only (key mode: your own model; agent mode: submitted by the host through `delta_submit_briefing`)
 │   ├─ redact.py          strips code blocks, paths, identifiers, secret patterns
 │   ├─ deliver/           text.py (wording every view shares), terminal.py, markdown.py, html.py (+ templates/), email.py (key and basic modes only)
