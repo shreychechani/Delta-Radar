@@ -61,7 +61,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] 4.1a `sources/arxiv_html.py`: an arXiv HTML page to sections — done (reviewer findings fixed; security gate green): fixture recorded from arXiv 2612.47105v1 (CC BY 4.0); it has no `ltx_equation`, `ltx_equationgroup` or `ltx_ERROR`, so those class names are still unchecked.
 - [x] 4.1b `full_text` in the source protocol and in `ArxivSource` — done : HTML only, the PDF fallback is 4.1c; tested with a mock transport, no real request. (reviewer APPROVE; security gate green)
 - [x] 4.2a `cards/sentences.py`: split, number, select — done: Hypothesis properties for no text loss and stable IDs. (reviewer APPROVE, findings fixed; security gate green)
-- [ ] 4.2b Migration 5; saving texts, cards and claims — todo
+- [x] 4.2b Migration 5; saving texts, cards and claims — done: `Store.card` returns checked claims only; a version 4 database upgrades and keeps its rows. (reviewer APPROVE; security gate green)
 - [ ] 4.4a `cards/verify.py`, local half: quote and number checks — todo
 - [ ] 4.3 `prompts/card.txt`, `cards/generate.py` — todo
 - [ ] 4.4b `prompts/verify.txt`, the entailment call — todo
