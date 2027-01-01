@@ -13,11 +13,11 @@ from pydantic import BaseModel
 
 from delta_radar import prompts
 from delta_radar.config import Provider
-from delta_radar.llm import LLM, LLMError
+from delta_radar.llm import LLM, LLMError, clean_line
 from delta_radar.match.candidates import Candidate
 from delta_radar.match.threshold import Judged
 from delta_radar.profile.build import ProfileFacts
-from delta_radar.sources.base import clean_text, shorten
+from delta_radar.sources.base import shorten
 
 _MAX_TECHNIQUES = 25
 _NOTES_CHARS = 2000
@@ -31,8 +31,6 @@ _WHY_CHARS = 240
 _BATCH: dict[Provider, int] = {"ollama": 4, "groq": 10}
 _DEFAULT_BATCH = 20
 
-_WRAPPING = " \"'*_`\u201c\u201d\u2018\u2019"  # and curly quotes
-_NOT_ALLOWED = ("<", ">", "://", "www.", "](")
 _DIGIT = re.compile(r"\d")
 _EDGES = re.compile(r"^[\W_]+|[\W_]+$")
 
@@ -100,10 +98,10 @@ def _plain(word: str) -> str:
 
 def clean_why(text: str, known: str) -> str | None:
     """One safe line, or None. A number must come from the user's work or the paper's title."""
-    # Entities first: they can hide a tag or a link, and a view would show them as they are.
-    why = shorten(clean_text(html.unescape(text)).strip(_WRAPPING), _WHY_CHARS)
-    if not why or any(mark in why.casefold() for mark in _NOT_ALLOWED):
+    line = clean_line(text)
+    if line is None:
         return None
+    why = shorten(line, _WHY_CHARS)
     words = {_plain(word) for word in known.split()}
     if any(_DIGIT.search(word) and _plain(word) not in words for word in why.split()):
         return None
