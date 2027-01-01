@@ -62,7 +62,7 @@ Status: `todo` · `planned` · `approved` · `in progress` · `done` · `blocked
 - [x] 4.1b `full_text` in the source protocol and in `ArxivSource` — done : HTML only, the PDF fallback is 4.1c; tested with a mock transport, no real request. (reviewer APPROVE; security gate green)
 - [x] 4.2a `cards/sentences.py`: split, number, select — done: Hypothesis properties for no text loss and stable IDs. (reviewer APPROVE, findings fixed; security gate green)
 - [x] 4.2b Migration 5; saving texts, cards and claims — done: `Store.card` returns checked claims only; a version 4 database upgrades and keeps its rows. (reviewer APPROVE; security gate green)
-- [ ] 4.4a `cards/verify.py`, local half: quote and number checks — todo
+- [x] 4.4a `cards/verify.py`, local half: quote and number checks — done: Hypothesis properties; `rapidfuzz` 4.0.1 pinned (`>=4.0.1,<5`), `pip-audit` clean; `llm.clean_line` shared with the why-line. (reviewer APPROVE after three rounds; security gate green)
 - [ ] 4.3 `prompts/card.txt`, `cards/generate.py` — todo
 - [ ] 4.4b `prompts/verify.txt`, the entailment call — todo
 - [ ] 4.4c `cards/build.py`: one card from start to finish — todo

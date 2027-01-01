@@ -182,14 +182,15 @@ def numbers(text: str) -> frozenset[str]: ...
 def quote_matches(quote: str, sentence: str) -> bool: ...
 def check_quotes(claims: Sequence[DraftClaim], sentences: Mapping[str, Sentence]) -> list[Checked]: ...
 ```
-- **`normalise`:** NFKC (this also opens ligatures), `clean_text`, casefold, curly quotes to straight, every dash and the minus sign to `-`, `×` to `x`, then outer quotes and dots stripped.
+- **`normalise`:** superscript and subscript digits and signs after a digit get `^` or `_` in front (so `10²` is not `102`), NFKC (this also opens ligatures), `clean_text`, casefold, curly quotes to straight, every dash and the minus sign to `-`, `×` to `x`, then outer quotes and dots stripped.
 - **`quote_matches`,** in this order:
   1. The quote has at least 4 words, or is the whole sentence. Else no.
   2. It is in the sentence, starting and ending at word edges: yes.
-  3. **It is longer than the sentence: no.** `partial_ratio` looks for the shorter text inside the longer one (https://github.com/rapidfuzz/RapidFuzz/blob/main/src/rapidfuzz/fuzz_py.py), so a quote with invented text around a real sentence would score 100.
-  4. **It has a number, or one of `no not never without cannot neither nor n't`, that the sentence doesn't: no.** In a long quote, one changed digit still scores above 92.
-  5. `fuzz.partial_ratio(quote, sentence) >= 92`.
-- **`numbers`:** `\d+(?:[.,]\d+)*` after `normalise`, thousands commas and trailing zeros removed, so `1,000` = `1000` and `4.0` = `4`.
+  3. **It is longer than the sentence: no.** It has text of its own around the sentence (rapidfuzz scores: https://github.com/rapidfuzz/RapidFuzz/blob/main/src/rapidfuzz/fuzz_py.py).
+  4. Some part of the sentence that begins with the quote's first word and ends with its last scores `fuzz.ratio` ≥ 92. Not `partial_ratio`: the part it picks by score can slide past a "not" near one end.
+  5. **The quote's numbers must be those of that part, in the same order, and its negation words (`no not never without cannot neither nor n't`) the same,** so a swapped number or a dropped "not" fails. In a long quote, one changed digit still scores above 92.
+- **A negation cut off:** `check_quotes` answers `quote_mismatch` if a negation word stands in the 5 words before the matched part (exact or not) and the claim has none: "beats the baseline" out of "never beats the baseline".
+- **`numbers`:** read after `normalise`: thousands commas and trailing zeros removed, so `1,000` = `1000` and `4.0` = `4`; `.5` is `0.5` (`normalise` keeps that dot); a power is part of the number with its sign (`10⁻⁵` = `10^-5` = `10^{-5}`; e-notation too: `1e+5` = `1e5`, and `1e-5` is neither); a space goes between a digit and a sign that NFKC writes out as digits, so `2½` is not `21`. An exact match may not cut a number short (`10` of `10^6` or `3-5`, `5` of `.5`). The fuzzy path compares each number's sign (only when it does not follow a letter or digit) and attached unit (`%`, `percent`, `x k m b t`), and each negation with the word after it. The claim check ignores signs; a unit in the claim must be the sentence's unit for that number. `'` also stands for U+02BC and U+2032. Known safe drops, to watch in the 30-claim reading: `4x` against `4 × more` or `4 times more`; `72%` against `72 to 84%`; `7B` against `7 billion`.
 - **`check_quotes`:** the first 6 claims. `not_usable`: refused by `clean_line` or over 300 characters. `unknown_sid`: not one of the sentences the model was given. `quote_mismatch`. `number_mismatch`: a number in the claim that is not in the cited sentence. A second claim with the same text is dropped as `not_usable`.
 
 **Tests.** Properties: every run of 4 or more words from a sentence matches it, also with changed case, spaces, dashes or quote marks; changing any digit in a quote fails; a sentence with anything added around it fails; `normalise` twice is `normalise` once. Examples: `12%` against `72%` in a 30-word quote; "does not improve" against "does improve"; a claim with `4x` whose sentence says `4×`; `GPT-4` in a claim when the sentence says "the baseline"; `ﬁne-tuning`; a quote with `…` in the middle.

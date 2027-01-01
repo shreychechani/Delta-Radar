@@ -5,6 +5,7 @@ LLMError message holds no key and no reply text. SDK and validation errors hold 
 they are never kept as the cause or context of an error raised here.
 """
 
+import html
 import json
 import os
 import threading
@@ -18,6 +19,7 @@ import httpx2
 from pydantic import BaseModel, ValidationError
 
 from delta_radar.config import LLMConfig, Price, TaskName, is_loopback
+from delta_radar.sources.base import clean_text
 from delta_radar.store import Store
 
 T = TypeVar("T", bound=BaseModel)
@@ -27,6 +29,8 @@ _RETRIES = 3
 _MAX_TOKENS = 16000
 _REASON_CHARS = 500
 _NO_KEY = "not-needed"
+_WRAPPING = " \"'*_`\u201c\u201d\u2018\u2019"  # and curly quotes
+_NOT_ALLOWED = ("<", ">", "://", "www.", "](")
 # Claude login tokens (access and refresh). Product rule 7: never pass one on.
 _LOGIN_TOKEN_PREFIXES = ("sk-ant-oat", "sk-ant-ort")
 # The SDKs read these even when the key and URL are passed in. Hidden while a client is built.
@@ -73,6 +77,15 @@ class _Reply(NamedTuple):
 
 
 _Send = Callable[[str, str, str, type[BaseModel]], _Reply]
+
+
+def clean_line(text: str) -> str | None:
+    """One safe line of model text, or None if it is empty or has a tag, link or markup."""
+    # Entities first: they can hide a tag or a link, and a view would show them as they are.
+    line = clean_text(html.unescape(text)).strip(_WRAPPING)
+    if not line or any(mark in line.casefold() for mark in _NOT_ALLOWED):
+        return None
+    return line
 
 
 def cost_usd(config: LLMConfig, model: str, in_tokens: int, out_tokens: int) -> float | None:
